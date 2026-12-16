@@ -44,17 +44,18 @@ def main():
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     if args.tag != f"v{version}":
         raise SystemExit(f"Tag {args.tag!r} does not match Cargo version v{version}")
-    binary_version = subprocess.check_output(
-        [str(args.binary.resolve()), "--version"], text=True, encoding="utf-8", errors="replace"
-    ).strip()
-    if binary_version != f"gemlatch {version}":
-        raise SystemExit(f"Binary version {binary_version!r} does not match Cargo version {version}")
+    android = args.platform.startswith("android")
+    if not android:
+        binary_version = subprocess.check_output(
+            [str(args.binary.resolve()), "--version"], text=True, encoding="utf-8", errors="replace"
+        ).strip()
+        if binary_version != f"gemlatch {version}":
+            raise SystemExit(f"Binary version {binary_version!r} does not match Cargo version {version}")
     source_sha, source_dirty = source_state()
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve()
     name = f"gemlatch-{args.tag}-{args.platform}"
     windows = args.platform.startswith("windows")
-    android = args.platform.startswith("android")
     with tempfile.TemporaryDirectory(prefix="gemlatch-package-") as directory:
         base = Path(directory)
         package = base / name
