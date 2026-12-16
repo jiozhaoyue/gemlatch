@@ -2,9 +2,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, StatusCode, header::HOST, uri::Authority};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -12,9 +11,11 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use subtle::ConstantTimeEq;
 use tempfile::NamedTempFile;
 
+use super::auth_code::AuthCodeVerifier;
 use super::{AppResult, KEY_LENGTH};
 
 // Intentionally no Debug/Display: neither the key nor the private URL is logged.
+#[derive(Clone)]
 pub(super) struct SecretKey(pub(super) [u8; KEY_LENGTH]);
 
 impl SecretKey {
@@ -109,27 +110,46 @@ pub(super) fn load_key(path: &Path, rotate: bool) -> AppResult<SecretKey> {
     Ok(key)
 }
 
-#[derive(Clone)]
-pub(super) struct McpAuthState {
-    pub(super) key: Arc<SecretKey>,
-    pub(super) max_body_bytes: usize,
+fn query_value(uri: &axum::http::Uri, name: &str) -> Option<String> {
+    let query = uri.query()?;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key == name {
+            return Some(value.to_owned());
+        }
+    }
+    None
 }
 
-async fn authenticate_mcp_with_limit(
-    key: &SecretKey,
-    max_body_bytes: usize,
+fn header_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers.iter().find_map(|(key, value)| {
+        if key.as_str().eq_ignore_ascii_case(name) {
+            value.to_str().ok().map(ToOwned::to_owned)
+        } else {
+            None
+        }
+    })
+}
+
+pub(super) fn verify_auth_code(
+    request: &Request,
+    verifier: &AuthCodeVerifier,
+) -> Result<(), StatusCode> {
+    if !verifier.enabled() {
+        return Ok(());
+    }
+    let candidate = query_value(request.uri(), verifier.query_param())
+        .or_else(|| header_value(request.headers(), verifier.header_name()));
+    match candidate {
+        Some(code) if verifier.verify(&code) => Ok(()),
+        _ => Err(StatusCode::UNAUTHORIZED),
+    }
+}
+
+pub(super) async fn enforce_body_limit(
     request: Request,
-    next: Next,
-) -> Result<Response, StatusCode> {
-    let candidate = request.uri().path().strip_prefix("/mcp/").unwrap_or("");
-    if !key.matches(candidate) {
-        return Err(StatusCode::NOT_FOUND);
-    }
-    if let Some(version) = request.headers().get("mcp-protocol-version")
-        && !matches!(version.to_str(), Ok("2025-11-25" | "2025-03-26"))
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    max_body_bytes: usize,
+) -> Result<Request, StatusCode> {
     if matches!(
         *request.method(),
         axum::http::Method::POST | axum::http::Method::PUT | axum::http::Method::PATCH
@@ -147,18 +167,9 @@ async fn authenticate_mcp_with_limit(
         let bytes = axum::body::to_bytes(body, max_body_bytes)
             .await
             .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
-        let request = Request::from_parts(parts, axum::body::Body::from(bytes));
-        return Ok(next.run(request).await);
+        return Ok(Request::from_parts(parts, axum::body::Body::from(bytes)));
     }
-    Ok(next.run(request).await)
-}
-
-pub(super) async fn authenticate_mcp(
-    State(auth): State<McpAuthState>,
-    request: Request,
-    next: Next,
-) -> Result<Response, StatusCode> {
-    authenticate_mcp_with_limit(&auth.key, auth.max_body_bytes, request, next).await
+    Ok(request)
 }
 
 pub(super) fn local_headers(headers: &HeaderMap) -> bool {

@@ -5,21 +5,22 @@ use std::time::Duration;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use gemlatch::exec::AllowlistExecutor;
 use gemlatch::runtime_state::RuntimeState;
 use gemlatch::sandbox::{ReadRootSpec, strip_verbatim_prefix};
 use gemlatch::task_bus::{CancelTaskRequest, FinalizeTaskRequest, SubmitTaskRequest, TaskBusError};
 use gemlatch::tools::{AgentTools, McpServer, tool_definitions_with_options};
-use rmcp::transport::streamable_http_server::{
-    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
-};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+#[cfg(test)]
 use super::MAX_MCP_BODY_BYTES;
-use super::auth::{McpAuthState, SecretKey, authenticate_mcp, local_only};
+use super::auth::{SecretKey, local_only};
+use super::auth_code::AuthCodeVerifier;
+use super::config::WorkspacesConfig;
+use super::route::{self, McpRouterState, WorkspaceBuilder, make_http_config};
 
 #[derive(serde::Deserialize)]
 struct WaitQuery {
@@ -261,6 +262,17 @@ pub(super) struct LocalAppState {
     pub(super) manager: Arc<WorkspaceManager>,
 }
 
+#[derive(Default)]
+pub(super) struct RouteOptions {
+    pub(super) workspaces: WorkspacesConfig,
+    pub(super) auth_code: Option<Arc<AuthCodeVerifier>>,
+    pub(super) allowed_hosts: Vec<String>,
+    pub(super) allowed_origins: Vec<String>,
+    pub(super) builder: Option<Arc<WorkspaceBuilder>>,
+    pub(super) protected_paths: Vec<PathBuf>,
+}
+
+#[cfg(test)]
 pub(super) fn app(
     server: McpServer,
     manager: Arc<WorkspaceManager>,
@@ -271,6 +283,7 @@ pub(super) fn app(
     app_with_max_mcp_body(server, manager, key, port, shutdown, MAX_MCP_BODY_BYTES)
 }
 
+#[cfg(test)]
 pub(super) fn app_with_max_mcp_body(
     server: McpServer,
     manager: Arc<WorkspaceManager>,
@@ -279,40 +292,58 @@ pub(super) fn app_with_max_mcp_body(
     shutdown: CancellationToken,
     max_body_bytes: usize,
 ) -> Router {
+    app_with_route_options(
+        server,
+        manager,
+        key,
+        port,
+        shutdown,
+        max_body_bytes,
+        RouteOptions::default(),
+    )
+}
+
+pub(super) fn app_with_route_options(
+    server: McpServer,
+    manager: Arc<WorkspaceManager>,
+    key: SecretKey,
+    port: u16,
+    shutdown: CancellationToken,
+    max_body_bytes: usize,
+    options: RouteOptions,
+) -> Router {
     let allow_shell_exec = server.allow_shell_exec();
     let enable_delegate = server.enable_delegate();
     let allow_read_image = server.allow_read_image();
     let tool_count = tool_definitions_with_options(server.tool_options()).len();
-    let config = StreamableHttpServerConfig::default()
-        .with_legacy_session_mode(false)
-        .with_json_response(true)
-        .with_cancellation_token(shutdown)
-        .disable_allowed_hosts()
-        .with_allowed_origins([
-            "https://gemini.google.com:443".to_owned(),
-            format!("http://127.0.0.1:{port}"),
-            format!("http://localhost:{port}"),
-        ])
-        .enforce_origin_validation();
+    let http_config = make_http_config(
+        &options.allowed_hosts,
+        &options.allowed_origins,
+        port,
+        shutdown.clone(),
+        max_body_bytes,
+    );
     let guard = server.execution_guard();
+    let primary_root = manager.current_tools().root().to_path_buf();
     let local_state = LocalAppState {
         server: server.clone(),
         manager,
     };
-    let service = StreamableHttpService::new(
-        move || Ok(server.clone()),
-        Arc::new(LocalSessionManager::default()),
-        config,
+    let router_state = McpRouterState::new(
+        Arc::new(key),
+        primary_root,
+        server.clone(),
+        http_config,
+        options.builder,
+        options.auth_code,
+        options.workspaces,
+        max_body_bytes,
+        options.protected_paths,
     );
     let mcp = Router::new()
-        .route_service("/mcp/{secret_key}", service)
-        .route_layer(middleware::from_fn_with_state(
-            McpAuthState {
-                key: Arc::new(key),
-                max_body_bytes,
-            },
-            authenticate_mcp,
-        ));
+        .route("/mcp/{secret_key}", any(route::handle_mcp))
+        .route("/mcp/{secret_key}/{*subpath}", any(route::handle_mcp))
+        .with_state(router_state);
     let local = Router::new()
         .route(
             "/health",

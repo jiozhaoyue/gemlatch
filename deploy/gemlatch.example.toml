@@ -1,0 +1,55 @@
+# GemLatch gateway example configuration (copy to gemlatch.toml and edit; keep secrets out of git).
+# Every deployment-specific value is configurable; CLI flags override these values.
+
+host = "127.0.0.1"
+port = 3006
+# Keep false unless you intentionally expose the gateway on a non-loopback address.
+bind_non_loopback = false
+
+# Working directory for the default workspace.
+root = "~/workspace/project"
+
+# Paths relative to this config file (or absolute / ~-expanded).
+allowlist = "allowlist.toml"
+key_file = "secret.key"
+
+enable_shell_exec = false
+enable_delegate = false
+unrestricted_fs = false
+enable_read_image = false
+read_roots = []
+allow_broad_read_root = false
+no_redact = false
+max_mcp_body_bytes = 16777216
+
+# Optional Host header allowlist for the MCP endpoint. Empty keeps upstream behavior (disabled).
+allowed_hosts = []
+# Optional Origin allowlist. Leave empty to use the built-in defaults (Gemini Web + local loopback origins).
+allowed_origins = []
+
+[workspaces]
+# url_routing = true enables /mcp/<secret-key>/<alias-or-subpath>/ routing inside this single binary.
+url_routing = false
+# Optional parent directory whose subdirectories can be addressed by relative URL paths.
+base_root = ""
+allow_base_root_subpaths = true
+# Blacklist: directory or any descendant/ancestor overlap is rejected.
+deny = []
+# Seconds before an idle dynamically-created workspace is evicted.
+idle_ttl_sec = 3600
+max_workspaces = 16
+
+# Explicit allowlist: URL alias -> directory anywhere on disk (different parents are fine).
+[workspaces.allowed]
+# project-a = "~/workspace/project-a"
+# shared = "/mnt/data/shared-project"
+
+[auth_code]
+# Optional rolling local verification code. When enabled, every /mcp request must carry the
+# current code (query ?code=... or header X-Gemlatch-Code: ...), otherwise HTTP 401.
+enabled = false
+ttl_sec = 60
+# Number of previous windows still accepted (0 = only the current window).
+grace_steps = 0
+query_param = "code"
+header_name = "X-Gemlatch-Code"

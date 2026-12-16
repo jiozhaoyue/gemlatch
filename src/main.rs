@@ -1,5 +1,6 @@
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::Parser;
@@ -17,10 +18,16 @@ use tokio_util::sync::CancellationToken;
 
 #[path = "main/auth.rs"]
 mod auth;
+#[path = "main/auth_code.rs"]
+mod auth_code;
 #[path = "main/cli.rs"]
 mod cli;
+#[path = "main/config.rs"]
+mod config;
 #[path = "main/managed.rs"]
 mod managed;
+#[path = "main/route.rs"]
+mod route;
 #[path = "main/server.rs"]
 mod server;
 #[cfg(test)]
@@ -28,44 +35,43 @@ mod server;
 mod tests;
 
 use auth::*;
+use auth_code::*;
 use cli::*;
+use config::*;
+use route::*;
 use server::*;
 
 type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const KEY_LENGTH: usize = 43;
+#[cfg(test)]
 const MAX_MCP_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 async fn run(cli: Cli) -> AppResult<()> {
-    let root = match cli.root {
-        Some(path) => {
-            if path.as_os_str().is_empty() || !path.is_dir() {
-                return Err(
-                    io::Error::other("--root must be a non-empty existing directory").into(),
-                );
-            }
-            path
-        }
-        None if cli.unrestricted_fs => std::env::current_dir()?,
-        None => {
-            return Err(io::Error::other("--root must be a non-empty existing directory").into());
-        }
-    };
-    if !matches!(cli.host.as_str(), "127.0.0.1" | "localhost") {
-        return Err(io::Error::other("--host must be exactly 127.0.0.1 or localhost").into());
-    }
     let exe_dir = std::env::current_exe()?
         .parent()
         .ok_or_else(|| io::Error::other("executable has no parent directory"))?
         .to_path_buf();
-    let allowlist = std::fs::canonicalize(match cli.allowlist {
-        Some(path) => path,
-        None => exe_dir.join("allowlist.toml"),
-    })?;
-    let key_file = std::path::absolute(match cli.key_file {
-        Some(path) => path,
-        None => exe_dir.join("secret.key"),
-    })?;
-    let cli_read_roots = cli
+    let config = load_gateway_config(&cli, &exe_dir)?;
+    if !config.bind_non_loopback && !matches!(config.host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        return Err(io::Error::other("--host must be loopback unless bind_non_loopback is enabled in config").into());
+    }
+    let root = if config.root.as_os_str().is_empty() {
+        if config.unrestricted_fs {
+            std::env::current_dir()?
+        } else {
+            return Err(io::Error::other(
+                "--root (or root in config) must be a non-empty existing directory",
+            )
+            .into());
+        }
+    } else if !config.root.is_dir() {
+        return Err(io::Error::other("root must be a non-empty existing directory").into());
+    } else {
+        config.root.clone()
+    };
+    let allowlist = std::fs::canonicalize(&config.allowlist)?;
+    let key_file = std::path::absolute(&config.key_file)?;
+    let cli_read_roots = config
         .read_roots
         .iter()
         .map(|raw| parse_read_root_arg(raw))
@@ -78,19 +84,21 @@ async fn run(cli: Cli) -> AppResult<()> {
             protected_paths.push(parent.join(".runtime"));
         }
     }
-    // Safe-by-default: shell_exec, delegate, read_image, and unrestricted_fs are on only when allowlist or CLI opts in.
+    if let Some(source) = &config.config_source {
+        protected_paths.push(source.clone());
+    }
     let tools = AgentTools::new_with_read_options(
         &root,
         &allowlist,
-        cli.unrestricted_fs,
+        config.unrestricted_fs,
         protected_paths.clone(),
         cli_read_roots.clone(),
-        cli.allow_broad_read_root,
+        config.allow_broad_read_root,
     )?;
     let unrestricted_fs = tools.is_unrestricted();
-    let allow_shell_exec = tools.allow_shell_exec() || cli.enable_shell_exec;
-    let enable_delegate = tools.enable_delegate() || cli.enable_delegate;
-    let allow_read_image = tools.allow_read_image() || cli.enable_read_image;
+    let allow_shell_exec = tools.allow_shell_exec() || config.enable_shell_exec;
+    let enable_delegate = tools.enable_delegate() || config.enable_delegate;
+    let allow_read_image = tools.allow_read_image() || config.enable_read_image;
     let tools = tools
         .with_shell_exec(allow_shell_exec)
         .with_read_image(allow_read_image)
@@ -100,10 +108,12 @@ async fn run(cli: Cli) -> AppResult<()> {
         enable_delegate,
         allow_read_image,
     };
-    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, cli.port)).await?;
+    let bind_host = config.host.replace("localhost", "127.0.0.1");
+    let listener = tokio::net::TcpListener::bind((bind_host.as_str(), config.port)).await?;
     let address = listener.local_addr()?;
     let key = load_key(&key_file, cli.rotate_key)?;
-    let tools = tools.with_redaction(cli.no_redact, Some(key.as_str()))?;
+    let auth_code = Arc::new(AuthCodeVerifier::new(&key.0, &config.auth_code));
+    let tools = tools.with_redaction(config.no_redact, Some(key.as_str()))?;
     let runtime = if enable_delegate {
         let parent = allowlist.parent().expect("absolute allowlist path");
         Some(Arc::new(gemlatch::runtime_state::RuntimeState::open(
@@ -133,16 +143,16 @@ async fn run(cli: Cli) -> AppResult<()> {
         current: shared_tools.clone(),
         task_tools: task_tools.clone(),
         switch_lock: tokio::sync::Mutex::new(()),
-        allowlist_path: allowlist,
+        allowlist_path: allowlist.clone(),
         key_file_path: key_file,
         allow_shell_exec,
         enable_delegate,
         allow_read_image,
         unrestricted_fs,
-        protected_paths,
-        cli_read_roots,
-        allow_broad_read_root: cli.allow_broad_read_root,
-        no_redact: cli.no_redact,
+        protected_paths: protected_paths.clone(),
+        cli_read_roots: cli_read_roots.clone(),
+        allow_broad_read_root: config.allow_broad_read_root,
+        no_redact: config.no_redact,
         redaction_key: Some(key.as_str().to_owned()),
         runtime,
     });
@@ -150,7 +160,43 @@ async fn run(cli: Cli) -> AppResult<()> {
         McpServer::from_shared_with_registry(shared_tools, task_tools, guard.clone(), tool_options);
     manager.resume_managed_workspace().await?;
     manager.monitor_managed_tasks(guard.clone(), shutdown.clone());
-    let router = app(server, manager, key, address.port(), shutdown.clone());
+    let builder = Arc::new(WorkspaceBuilder {
+        allowlist_path: allowlist,
+        protected_paths: protected_paths.clone(),
+        read_roots: cli_read_roots,
+        allow_broad_read_root: config.allow_broad_read_root,
+        allow_shell_exec,
+        enable_delegate,
+        allow_read_image,
+        unrestricted_fs,
+        no_redact: config.no_redact,
+        redaction_key: Some(key.as_str().to_owned()),
+        tool_options,
+        http_config: make_http_config(
+            &config.allowed_hosts,
+            &config.allowed_origins,
+            address.port(),
+            shutdown.clone(),
+            config.max_mcp_body_bytes,
+        ),
+    });
+    let route_options = RouteOptions {
+        workspaces: config.workspaces.clone(),
+        auth_code: Some(auth_code.clone()),
+        allowed_hosts: config.allowed_hosts.clone(),
+        allowed_origins: config.allowed_origins.clone(),
+        builder: Some(builder),
+        protected_paths: protected_paths.clone(),
+    };
+    let router = app_with_route_options(
+        server,
+        manager,
+        key,
+        address.port(),
+        shutdown.clone(),
+        config.max_mcp_body_bytes,
+        route_options,
+    );
     if unrestricted_fs {
         eprintln!(
             "WARNING: gemlatch --unrestricted-fs is ENABLED (absolute/cross-directory filesystem access; allowlist.toml and secret.key remain protected)"
@@ -397,6 +443,38 @@ async fn main() {
                 force: args.force,
             });
             std::process::exit(code);
+        }
+        Some(Commands::Code) => {
+            let exe_dir = match std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(PathBuf::from))
+            {
+                Some(dir) => dir,
+                None => std::path::PathBuf::from("."),
+            };
+            match load_gateway_config(&cli, &exe_dir) {
+                Ok(config) => {
+                    let key = match load_key(&config.key_file, false) {
+                        Ok(key) => key,
+                        Err(error) => {
+                            eprintln!("gemlatch code: {error}");
+                            std::process::exit(1);
+                        }
+                    };
+                    let verifier = AuthCodeVerifier::new(&key.0, &config.auth_code);
+                    if !verifier.enabled() {
+                        eprintln!("gemlatch code: auth_code is disabled in config");
+                        std::process::exit(2);
+                    }
+                    let (code, remaining) = verifier.current();
+                    println!("{{\"code\":\"{code}\",\"remaining_sec\":{remaining},\"ttl_sec\":{}}}", verifier.ttl_sec());
+                }
+                Err(error) => {
+                    eprintln!("gemlatch code: {error}");
+                    std::process::exit(1);
+                }
+            }
+            std::process::exit(0);
         }
         Some(Commands::Task { action }) => {
             let code = match action {

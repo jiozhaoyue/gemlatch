@@ -20,20 +20,22 @@ use super::AppResult;
 pub(super) struct Cli {
     #[command(subcommand)]
     pub(super) command: Option<Commands>,
+    /// Optional TOML gateway configuration file (falls back to GEMLATCH_CONFIG, gemlatch.toml beside the executable, or the current directory).
+    #[arg(long, global = true)]
+    pub(super) config: Option<PathBuf>,
     #[arg(long, value_parser = parse_root)]
     pub(super) root: Option<PathBuf>,
-    #[arg(long, default_value = "127.0.0.1")]
-    pub(super) host: String,
-    #[arg(long, default_value_t = 3006)]
-    pub(super) port: u16,
-    /// Defaults to allowlist.toml alongside the executable, not in the workspace.
+    #[arg(long)]
+    pub(super) host: Option<String>,
+    #[arg(long)]
+    pub(super) port: Option<u16>,
+    /// Defaults to allowlist.toml from config or alongside the executable, not in the workspace.
     #[arg(long)]
     pub(super) allowlist: Option<PathBuf>,
-    /// Defaults to secret.key alongside the executable, not in the workspace.
-    /// Required to be passed explicitly by local launch scripts.
+    /// Defaults to secret.key from config or alongside the executable, not in the workspace.
     #[arg(long)]
     pub(super) key_file: Option<PathBuf>,
-    /// Opt into unrestricted shell_exec. Off by default (safe-by-default).
+    /// Opt into shell_exec. Off unless enabled by config or this flag.
     #[arg(long)]
     pub(super) enable_shell_exec: bool,
     /// Opt into delegation task bus tools (get_pending_task, report_task_done).
@@ -119,6 +121,8 @@ pub(super) enum Commands {
     Doctor(DoctorArgs),
     /// Install a GemLatch delegation rule for Antigravity, Claude Code, or Cursor.
     InstallRule(InstallRuleArgs),
+    /// Print the current optional rolling local auth code and remaining seconds.
+    Code,
 }
 
 #[derive(Args)]

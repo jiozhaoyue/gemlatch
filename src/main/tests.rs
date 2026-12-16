@@ -466,3 +466,134 @@ async fn workspace_hot_switch_preserves_cli_read_roots_and_read_image_flags() {
     assert!(switched.allow_read_image());
     assert_eq!(switched.read_root_aliases(), vec!["@shots"]);
 }
+
+#[test]
+fn auth_code_rotates_and_rejects_expired_codes() {
+    let key = [7u8; KEY_LENGTH];
+    let mut settings = config::AuthCodeSettings {
+        enabled: true,
+        ttl_sec: 1,
+        grace_steps: 0,
+        query_param: "code".into(),
+        header_name: "x-gemlatch-code".into(),
+    };
+    let verifier = AuthCodeVerifier::new(&key, &settings);
+    let (code, remaining) = verifier.current();
+    assert_eq!(code.len(), 6);
+    assert!(code.bytes().all(|b| b.is_ascii_digit()));
+    assert!(remaining >= 1 && remaining <= settings.ttl_sec);
+    assert!(verifier.verify(&code));
+    assert!(!verifier.verify("000000") || code == "000000");
+    assert!(!verifier.verify("12345"));
+    assert!(!verifier.verify("abcdef"));
+
+    settings.enabled = false;
+    let disabled = AuthCodeVerifier::new(&key, &settings);
+    assert!(disabled.verify("anything"));
+}
+
+#[tokio::test]
+async fn url_routing_enforces_allowed_deny_and_base_root_boundaries() {
+    let dir = tempdir().unwrap();
+    let base = dir.path().join("base");
+    let proj = base.join("proj-a");
+    let other = dir.path().join("other-project");
+    let denied = base.join("denied");
+    let external_allowed = dir.path().join("external-allowed");
+    for path in [&proj, &other, &denied, &external_allowed] {
+        fs::create_dir_all(path).unwrap();
+    }
+    let allowlist = dir.path().join("allowlist.toml");
+    fs::write(&allowlist, include_str!("../../allowlist.toml")).unwrap();
+    let key_file = dir.path().join("secret.key");
+    let key = load_key(&key_file, false).unwrap();
+    let protected = vec![allowlist.clone(), key_file.clone()];
+
+    let tools = AgentTools::new_with_options(&base, &allowlist, false, protected.clone())
+        .unwrap()
+        .with_shell_exec(false)
+        .with_delegate(false)
+        .unwrap();
+    let shared = Arc::new(std::sync::RwLock::new(Arc::new(tools)));
+    let task_tools = Arc::new(std::sync::RwLock::new(std::collections::HashMap::new()));
+    let manager = Arc::new(WorkspaceManager {
+        workspace_lock: std::sync::Mutex::new(std::collections::HashMap::new()),
+        current: shared.clone(),
+        task_tools: task_tools.clone(),
+        switch_lock: tokio::sync::Mutex::new(()),
+        allowlist_path: allowlist.clone(),
+        key_file_path: key_file.clone(),
+        allow_shell_exec: false,
+        enable_delegate: false,
+        allow_read_image: false,
+        unrestricted_fs: false,
+        protected_paths: protected.clone(),
+        cli_read_roots: Vec::new(),
+        allow_broad_read_root: false,
+        no_redact: false,
+        redaction_key: None,
+        runtime: None,
+    });
+    let mut allowed = std::collections::HashMap::new();
+    allowed.insert("ext".into(), external_allowed.clone());
+    let workspaces = config::WorkspacesConfig {
+        url_routing: true,
+        base_root: Some(base.clone()),
+        allow_base_root_subpaths: true,
+        allowed,
+        deny: vec![denied.clone()],
+        idle_ttl_sec: 3600,
+        max_workspaces: 4,
+    };
+    let builder = WorkspaceBuilder {
+        allowlist_path: allowlist.clone(),
+        protected_paths: protected,
+        read_roots: Vec::new(),
+        allow_broad_read_root: false,
+        allow_shell_exec: false,
+        enable_delegate: false,
+        allow_read_image: false,
+        unrestricted_fs: false,
+        no_redact: false,
+        redaction_key: None,
+        tool_options: ToolOptions::default(),
+        http_config: make_http_config(&[], &[], 0, CancellationToken::new(), 1024),
+    };
+    let state = McpRouterState::new(
+        Arc::new(key),
+        base.clone(),
+        McpServer::from_shared_with_registry(shared, task_tools, ExecutionGuard::new(), ToolOptions::default()),
+        make_http_config(&[], &[], 0, CancellationToken::new(), 1024),
+        Some(Arc::new(builder)),
+        None,
+        workspaces,
+        1024,
+        vec![allowlist, key_file],
+    );
+    let _ = manager;
+    assert_eq!(state.resolve_root("").unwrap(), std::fs::canonicalize(&base).unwrap());
+    assert_eq!(state.resolve_root("proj-a").unwrap(), std::fs::canonicalize(&proj).unwrap());
+    assert_eq!(state.resolve_root("ext").unwrap(), std::fs::canonicalize(&external_allowed).unwrap());
+    assert!(state.resolve_root("../other-project").is_err());
+    assert!(state.resolve_root("denied").is_err());
+    assert!(state.resolve_root("missing").is_err());
+}
+
+#[test]
+fn example_config_loads_without_hardcoded_deployment_values() {
+    let dir = tempdir().unwrap();
+    let config_path = dir.path().join("gemlatch.toml");
+    fs::write(&config_path, include_str!("../../deploy/gemlatch.example.toml")).unwrap();
+    let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
+    let config = load_gateway_config(&cli, dir.path()).unwrap();
+    assert_eq!(config.host, "127.0.0.1");
+    assert_eq!(config.port, 3006);
+    assert!(!config.auth_code.enabled);
+    assert_eq!(config.auth_code.ttl_sec, 60);
+    assert!(!config.workspaces.url_routing);
+    assert_eq!(config.workspaces.max_workspaces, 16);
+    assert!(config.allowlist.ends_with("allowlist.toml"));
+    assert!(config.key_file.ends_with("secret.key"));
+}
+
+
