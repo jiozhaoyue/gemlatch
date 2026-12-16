@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::cli::Cli;
 use super::AppResult;
+use super::cli::Cli;
 
 const DEFAULT_HOST: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 3006;
@@ -131,10 +131,10 @@ fn expand_tilde(raw: &str) -> PathBuf {
         return home_dir().unwrap_or_else(|| PathBuf::from("~"));
     }
     for prefix in ["~/", "~\\"] {
-        if let Some(rest) = raw.strip_prefix(prefix) {
-            if let Some(home) = home_dir() {
-                return home.join(rest);
-            }
+        if let Some(rest) = raw.strip_prefix(prefix)
+            && let Some(home) = home_dir()
+        {
+            return home.join(rest);
         }
     }
     PathBuf::from(raw)
@@ -207,8 +207,9 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
     let config_path = discover_config(cli.config.as_deref(), exe_dir)?;
     let (file_cfg, config_dir) = if let Some(path) = &config_path {
         let text = std::fs::read_to_string(path)?;
-        let parsed: FileConfig = toml::from_str(&text)
-            .map_err(|error| io::Error::other(format!("invalid config {}: {error}", path.display())))?;
+        let parsed: FileConfig = toml::from_str(&text).map_err(|error| {
+            io::Error::other(format!("invalid config {}: {error}", path.display()))
+        })?;
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -216,10 +217,7 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
             .to_path_buf();
         (parsed, dir)
     } else {
-        (
-            FileConfig::default(),
-            Path::new(".").to_path_buf(),
-        )
+        (FileConfig::default(), Path::new(".").to_path_buf())
     };
 
     let host = cli
@@ -230,12 +228,8 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
     let port = cli.port.or(file_cfg.port).unwrap_or(DEFAULT_PORT);
     let bind_non_loopback = file_cfg.bind_non_loopback.unwrap_or(false);
 
-    let root = resolve_cli_or_config(
-        cli.root.as_deref(),
-        file_cfg.root.as_ref(),
-        &config_dir,
-    )
-    .unwrap_or_default();
+    let root = resolve_cli_or_config(cli.root.as_deref(), file_cfg.root.as_ref(), &config_dir)
+        .unwrap_or_default();
 
     let allowlist = resolve_cli_or_config(
         cli.allowlist.as_deref(),
@@ -289,10 +283,7 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
     let workspaces = WorkspacesConfig {
         url_routing: file_cfg.workspaces.url_routing.unwrap_or(false),
         base_root,
-        allow_base_root_subpaths: file_cfg
-            .workspaces
-            .allow_base_root_subpaths
-            .unwrap_or(true),
+        allow_base_root_subpaths: file_cfg.workspaces.allow_base_root_subpaths.unwrap_or(true),
         allowed,
         deny,
         idle_ttl_sec,

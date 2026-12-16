@@ -56,8 +56,13 @@ async fn run(cli: Cli) -> AppResult<()> {
         .ok_or_else(|| io::Error::other("executable has no parent directory"))?
         .to_path_buf();
     let config = load_gateway_config(&cli, &exe_dir)?;
-    if !config.bind_non_loopback && !matches!(config.host.as_str(), "127.0.0.1" | "localhost" | "::1") {
-        return Err(io::Error::other("--host must be loopback unless bind_non_loopback is enabled in config").into());
+    if !config.bind_non_loopback
+        && !matches!(config.host.as_str(), "127.0.0.1" | "localhost" | "::1")
+    {
+        return Err(io::Error::other(
+            "--host must be loopback unless bind_non_loopback is enabled in config",
+        )
+        .into());
     }
     let root = if config.root.as_os_str().is_empty() {
         if config.unrestricted_fs {
@@ -473,7 +478,10 @@ async fn main() {
                         std::process::exit(2);
                     }
                     let (code, remaining) = verifier.current();
-                    println!("{{\"code\":\"{code}\",\"remaining_sec\":{remaining},\"ttl_sec\":{}}}", verifier.ttl_sec());
+                    println!(
+                        "{{\"code\":\"{code}\",\"remaining_sec\":{remaining},\"ttl_sec\":{}}}",
+                        verifier.ttl_sec()
+                    );
                 }
                 Err(error) => {
                     eprintln!("gemlatch code: {error}");

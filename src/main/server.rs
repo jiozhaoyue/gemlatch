@@ -329,17 +329,17 @@ pub(super) fn app_with_route_options(
         server: server.clone(),
         manager,
     };
-    let router_state = McpRouterState::new(
-        Arc::new(key),
+    let router_state = McpRouterState::new(route::RouterStateInit {
+        key: Arc::new(key),
         primary_root,
-        server.clone(),
-        http_config,
-        options.builder,
-        options.auth_code,
-        options.workspaces,
+        primary_server: server.clone(),
+        primary_http_config: http_config,
+        builder: options.builder,
+        auth_code: options.auth_code,
+        workspaces: options.workspaces,
         max_body_bytes,
-        options.protected_paths,
-    );
+        protected_paths: options.protected_paths,
+    });
     router_state.spawn_reaper(shutdown.clone());
     let mcp = Router::new()
         .route("/mcp/{secret_key}", any(route::handle_mcp))

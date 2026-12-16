@@ -559,21 +559,35 @@ async fn url_routing_enforces_allowed_deny_and_base_root_boundaries() {
         tool_options: ToolOptions::default(),
         http_config: make_http_config(&[], &[], 0, CancellationToken::new(), 1024),
     };
-    let state = McpRouterState::new(
-        Arc::new(key),
-        base.clone(),
-        McpServer::from_shared_with_registry(shared, task_tools, ExecutionGuard::new(), ToolOptions::default()),
-        make_http_config(&[], &[], 0, CancellationToken::new(), 1024),
-        Some(Arc::new(builder)),
-        None,
+    let state = McpRouterState::new(route::RouterStateInit {
+        key: Arc::new(key),
+        primary_root: base.clone(),
+        primary_server: McpServer::from_shared_with_registry(
+            shared,
+            task_tools,
+            ExecutionGuard::new(),
+            ToolOptions::default(),
+        ),
+        primary_http_config: make_http_config(&[], &[], 0, CancellationToken::new(), 1024),
+        builder: Some(Arc::new(builder)),
+        auth_code: None,
         workspaces,
-        1024,
-        vec![allowlist, key_file],
-    );
+        max_body_bytes: 1024,
+        protected_paths: vec![allowlist, key_file],
+    });
     let _ = manager;
-    assert_eq!(state.resolve_root("").unwrap(), std::fs::canonicalize(&base).unwrap());
-    assert_eq!(state.resolve_root("proj-a").unwrap(), std::fs::canonicalize(&proj).unwrap());
-    assert_eq!(state.resolve_root("ext").unwrap(), std::fs::canonicalize(&external_allowed).unwrap());
+    assert_eq!(
+        state.resolve_root("").unwrap(),
+        std::fs::canonicalize(&base).unwrap()
+    );
+    assert_eq!(
+        state.resolve_root("proj-a").unwrap(),
+        std::fs::canonicalize(&proj).unwrap()
+    );
+    assert_eq!(
+        state.resolve_root("ext").unwrap(),
+        std::fs::canonicalize(&external_allowed).unwrap()
+    );
     assert!(state.resolve_root("../other-project").is_err());
     assert!(state.resolve_root("denied").is_err());
     assert!(state.resolve_root("missing").is_err());
@@ -583,7 +597,11 @@ async fn url_routing_enforces_allowed_deny_and_base_root_boundaries() {
 fn example_config_loads_without_hardcoded_deployment_values() {
     let dir = tempdir().unwrap();
     let config_path = dir.path().join("gemlatch.toml");
-    fs::write(&config_path, include_str!("../../deploy/gemlatch.example.toml")).unwrap();
+    fs::write(
+        &config_path,
+        include_str!("../../deploy/gemlatch.example.toml"),
+    )
+    .unwrap();
     let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
     let config = load_gateway_config(&cli, dir.path()).unwrap();
     assert_eq!(config.host, "127.0.0.1");
@@ -595,5 +613,3 @@ fn example_config_loads_without_hardcoded_deployment_values() {
     assert!(config.allowlist.ends_with("allowlist.toml"));
     assert!(config.key_file.ends_with("secret.key"));
 }
-
-

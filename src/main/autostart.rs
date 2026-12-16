@@ -41,9 +41,16 @@ fn is_termux() -> bool {
 
 fn linux_autostart_path() -> Option<PathBuf> {
     if let Some(config_home) = std::env::var_os("XDG_CONFIG_HOME") {
-        return Some(PathBuf::from(config_home).join("autostart").join(format!("{APP_NAME}.desktop")));
+        return Some(
+            PathBuf::from(config_home)
+                .join("autostart")
+                .join(format!("{APP_NAME}.desktop")),
+        );
     }
-    home_dir().map(|home| home.join(".config/autostart").join(format!("{APP_NAME}.desktop")))
+    home_dir().map(|home| {
+        home.join(".config/autostart")
+            .join(format!("{APP_NAME}.desktop"))
+    })
 }
 
 fn termux_boot_path() -> Option<PathBuf> {
@@ -331,6 +338,10 @@ mod tests {
     #[test]
     fn termux_detection_reads_termux_env() {
         // Only assert the pure helper shape without mutating process env.
-        assert!(!is_termux() || std::env::var_os("TERMUX_VERSION").is_some() || std::env::var_os("PREFIX").is_some());
+        assert!(
+            !is_termux()
+                || std::env::var_os("TERMUX_VERSION").is_some()
+                || std::env::var_os("PREFIX").is_some()
+        );
     }
 }

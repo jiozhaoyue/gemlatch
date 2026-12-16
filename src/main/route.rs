@@ -109,6 +109,18 @@ struct WorkspaceEntry {
     _lock: Option<WorkspaceLock>,
 }
 
+pub(super) struct RouterStateInit {
+    pub(super) key: Arc<SecretKey>,
+    pub(super) primary_root: PathBuf,
+    pub(super) primary_server: McpServer,
+    pub(super) primary_http_config: StreamableHttpServerConfig,
+    pub(super) builder: Option<Arc<WorkspaceBuilder>>,
+    pub(super) auth_code: Option<Arc<AuthCodeVerifier>>,
+    pub(super) workspaces: WorkspacesConfig,
+    pub(super) max_body_bytes: usize,
+    pub(super) protected_paths: Vec<PathBuf>,
+}
+
 #[derive(Clone)]
 pub(super) struct McpRouterState {
     key: Arc<SecretKey>,
@@ -191,21 +203,11 @@ impl McpRouterState {
         });
     }
 
-    pub(super) fn new(
-        key: Arc<SecretKey>,
-        primary_root: PathBuf,
-        primary_server: McpServer,
-        primary_http_config: StreamableHttpServerConfig,
-        builder: Option<Arc<WorkspaceBuilder>>,
-        auth_code: Option<Arc<AuthCodeVerifier>>,
-        workspaces: WorkspacesConfig,
-        max_body_bytes: usize,
-        protected_paths: Vec<PathBuf>,
-    ) -> Self {
+    pub(super) fn new(init: RouterStateInit) -> Self {
         let primary_service = StreamableHttpService::new(
-            move || Ok(primary_server.clone()),
+            move || Ok(init.primary_server.clone()),
             Arc::new(LocalSessionManager::default()),
-            primary_http_config,
+            init.primary_http_config,
         );
         let primary_entry = Arc::new(WorkspaceEntry {
             service: primary_service,
@@ -213,15 +215,15 @@ impl McpRouterState {
             _lock: None,
         });
         Self {
-            key,
-            auth_code,
-            workspaces,
-            primary_root,
+            key: init.key,
+            auth_code: init.auth_code,
+            workspaces: init.workspaces,
+            primary_root: init.primary_root,
             primary_entry,
-            builder,
+            builder: init.builder,
             entries: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
-            max_body_bytes,
-            protected_paths,
+            max_body_bytes: init.max_body_bytes,
+            protected_paths: init.protected_paths,
         }
     }
 
@@ -254,8 +256,7 @@ impl McpRouterState {
                 .base_root
                 .as_ref()
                 .ok_or(StatusCode::NOT_FOUND)?;
-            let base_canonical =
-                std::fs::canonicalize(base).map_err(|_| StatusCode::NOT_FOUND)?;
+            let base_canonical = std::fs::canonicalize(base).map_err(|_| StatusCode::NOT_FOUND)?;
             segments
                 .iter()
                 .fold(base_canonical, |current, segment| current.join(segment))
@@ -318,9 +319,7 @@ impl McpRouterState {
         while entries.len() >= limit {
             let Some(oldest) = entries
                 .iter()
-                .min_by_key(|(_, entry)| {
-                    *entry.last_used.lock().expect("workspace timestamp lock")
-                })
+                .min_by_key(|(_, entry)| *entry.last_used.lock().expect("workspace timestamp lock"))
                 .map(|(root, _)| root.clone())
             else {
                 break;
