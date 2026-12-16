@@ -22,7 +22,12 @@ pub(super) fn spawn_supervisor(config: TunnelConfig, shutdown: CancellationToken
             let mut command = Command::new(&config.binary);
             match &config.config {
                 Some(path) => {
-                    command.arg("tunnel").arg("--config").arg(path).arg("run").arg(&config.name);
+                    command
+                        .arg("tunnel")
+                        .arg("--config")
+                        .arg(path)
+                        .arg("run")
+                        .arg(&config.name);
                 }
                 None => {
                     command.arg("tunnel").arg("run").arg(&config.name);

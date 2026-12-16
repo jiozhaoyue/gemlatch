@@ -43,14 +43,30 @@ jobs:
           - os: windows-latest
             platform: windows-x86_64
             binary: target/release/gemlatch.exe
+          - os: windows-11-arm
+            platform: windows-aarch64
+            binary: target/aarch64-pc-windows-msvc/release/gemlatch.exe
+            target: aarch64-pc-windows-msvc
           - os: ubuntu-latest
             platform: linux-x86_64
             binary: target/x86_64-unknown-linux-musl/release/gemlatch
             target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            platform: linux-aarch64
+            binary: target/aarch64-unknown-linux-musl/release/gemlatch
+            target: aarch64-unknown-linux-musl
           - os: macos-latest
             platform: macos-aarch64
             binary: target/aarch64-apple-darwin/release/gemlatch
             target: aarch64-apple-darwin
+          - os: macos-15-intel
+            platform: macos-x86_64
+            binary: target/x86_64-apple-darwin/release/gemlatch
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04-arm
+            platform: android-aarch64
+            binary: target/aarch64-linux-android/release/gemlatch
+            target: aarch64-linux-android
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -64,11 +80,19 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          if [ "$TARGET" = x86_64-unknown-linux-musl ]; then
+          if [ "$TARGET" = x86_64-unknown-linux-musl ] || [ "$TARGET" = aarch64-unknown-linux-musl ]; then
             sudo apt-get update
             sudo apt-get install -y musl-tools
           fi
           if [ -n "$TARGET" ]; then rustup target add "$TARGET"; fi
+      - name: Configure Android NDK linker
+        if: matrix.platform == 'android-aarch64'
+        shell: bash
+        run: |
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK:-/usr/local/lib/android/sdk/ndk/27.3.13750724}}"
+          LINKER="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          test -x "$LINKER"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$LINKER" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
       - name: Build release binary
         shell: bash
@@ -81,13 +105,23 @@ jobs:
             cargo build --release --locked
           fi
       - name: Verify Linux static linkage
-        if: matrix.platform == 'linux-x86_64'
+        if: matrix.platform == 'linux-x86_64' || matrix.platform == 'linux-aarch64'
         env:
           BINARY: ${{ matrix.binary }}
         run: |
           file "$BINARY"
           if ldd "$BINARY" 2>&1 | grep -q '=>'; then
             echo '::error::Linux binary is dynamically linked'
+            exit 1
+          fi
+      - name: Verify Android binary is aarch64 ELF
+        if: matrix.platform == 'android-aarch64'
+        env:
+          BINARY: ${{ matrix.binary }}
+        run: |
+          file "$BINARY"
+          if ! file "$BINARY" | grep -q 'ELF 64-bit LSB.*ARM aarch64'; then
+            echo '::error::Android binary is not aarch64 ELF'
             exit 1
           fi
       - name: Package, extract and smoke the final native archive

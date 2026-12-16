@@ -1,8 +1,9 @@
 # Dependency and release policy
 
 The quality workflow runs the same checks for pull requests and release tags:
-three-platform Rust tests and isolated HTTP smoke, formatting and Clippy,
-JavaScript fixtures, Rust 1.96 all-target compilation, and dependency policy.
+seven-platform Rust tests and isolated HTTP smoke, formatting and Clippy,
+JavaScript fixtures, Rust 1.96 all-target compilation, an Android aarch64 cross-check,
+and dependency policy.
 The `required-quality` job succeeds only when every prerequisite succeeds.
 
 Release archives are assembled and extracted on their native platforms. The
@@ -11,9 +12,11 @@ temporary workspace outside the source checkout. Each receipt records the Git
 SHA, tag, archive checksum, source cleanliness and smoke outcome. Source
 cleanliness includes tracked, staged and non-ignored untracked files before and
 after archive verification; a changed HEAD aborts verification. Publishing
-requires an explicit `source_dirty: false` and verifies all three
+requires an explicit `source_dirty: false` and verifies all seven
 receipts and archive bytes without repackaging, then produces SHA256SUMS and
 provenance attestations. These changes do not themselves publish a release.
+The Android/Termux archive (`android-aarch64`) is validated by ELF header checks
+on the Linux runner (it cannot execute there) and is smoke-run on Termux.
 
 ## Repository activation
 

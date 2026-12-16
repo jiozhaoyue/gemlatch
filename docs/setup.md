@@ -20,8 +20,12 @@ Download the matching archive from [GitHub Releases](https://github.com/DicSeek/
 | Platform | Archive | How to start |
 |---|---|---|
 | Windows (x86_64) | `gemlatch-<version>-windows-x86_64.zip` | Double-click `start.bat` (reuses last workspace or prompts for a path; invokes `scripts\start.ps1` with `-ExecutionPolicy Bypass`) |
+| Windows (ARM64) | `gemlatch-<version>-windows-aarch64.zip` | Same `start.bat` / `scripts\start.ps1` flow |
 | Linux (x86_64) | `gemlatch-<version>-linux-x86_64.tar.gz` | `./gemlatch --root <project> --allowlist ./allowlist.toml --key-file ./secret.key` |
+| Linux (ARM64) | `gemlatch-<version>-linux-aarch64.tar.gz` | `./gemlatch --root <project> --allowlist ./allowlist.toml --key-file ./secret.key` |
 | macOS (Apple Silicon) | `gemlatch-<version>-macos-aarch64.tar.gz` | `./gemlatch --root <project> --allowlist ./allowlist.toml --key-file ./secret.key` |
+| macOS (Intel) | `gemlatch-<version>-macos-x86_64.tar.gz` | `./gemlatch --root <project> --allowlist ./allowlist.toml --key-file ./secret.key` |
+| Android / Termux (aarch64) | `gemlatch-<version>-android-aarch64.tar.gz` | Unpack in Termux and run `./gemlatch --config deploy/gemlatch.example.toml` (or build locally with Termux's `rust` package); `gemlatch autostart install` writes `~/.termux/boot/gemlatch-gateway.sh` |
 
 Portable & key-file note: manual CLI (`--key-file ./secret.key`, or omitted to default to `secret.key` next to the binary) **auto-generates** a 256-bit key file on first run (`0600` on Linux/macOS); Windows `start.bat` / `scripts/start.ps1` stores generated runtime files under `.runtime/secret.key`. `scripts/start.ps1` (and `start.bat`) defaults to `-Tunnel auto` (prefers `ngrok` if installed, else falls back to `cloudflared`), and also accepts `-Tunnel ngrok` or `-Tunnel cloudflared`.
 
@@ -31,13 +35,20 @@ Portable & key-file note: manual CLI (`--key-file ./secret.key`, or omitted to d
 
 ### 2. Build from Source (Optional)
 
-```powershell
-git clone https://github.com/DicSeek/gemlatch.git
+```bash
+git clone https://github.com/jiozhaoyue/gemlatch.git
 cd gemlatch
 cargo build --release --locked
 ```
 
-Produces `target/release/gemlatch.exe` (Windows) or `target/release/gemlatch` (Linux/macOS).
+On Termux/Android: `pkg install -y rust clang` then `cargo build --release --locked` (Termux's `rust` package targets `aarch64-linux-android` directly).
+
+### 2.1 Fork-only features (v0.7.0 fork)
+
+- External TOML config (`--config gemlatch.toml`), URL multi-workspace routing
+  (`/mcp/<key>/<subpath>/`), optional rolling local auth code, built-in login autostart
+  (`gemlatch autostart install|status|remove`), and supervised tunnel child (`[tunnel]`).
+  See [docs/security-and-platform.md](security-and-platform.md) and `deploy/gemlatch.example.toml`.
 
 ### 3. Scripts vs Examples: Which Script Is for What
 

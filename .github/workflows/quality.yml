@@ -78,6 +78,22 @@ jobs:
       - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
       - run: cargo check --locked --workspace --all-targets
 
+  android-cross:
+    name: android aarch64 cross-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+      - name: Cross-compile check for Termux/Android (aarch64-linux-android)
+        run: |
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK:-/usr/local/lib/android/sdk/ndk/27.3.13750724}}"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          cargo check --locked --target aarch64-linux-android --workspace --all-targets
+
   dependencies:
     name: Dependency policy
     runs-on: ubuntu-latest
@@ -94,7 +110,7 @@ jobs:
   required-quality:
     name: required-quality
     if: always()
-    needs: [test, lint, fixtures, msrv, dependencies]
+    needs: [test, lint, fixtures, msrv, android-cross, dependencies]
     runs-on: ubuntu-latest
     steps:
       - name: Require every quality job for this commit

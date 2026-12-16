@@ -16,6 +16,7 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn shell_quote_posix(value: &str) -> String {
     let mut out = String::from("'");
     for ch in value.chars() {
@@ -29,6 +30,7 @@ fn shell_quote_posix(value: &str) -> String {
     out
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn is_termux() -> bool {
     std::env::var_os("TERMUX_VERSION").is_some()
         || std::env::var_os("PREFIX").is_some_and(|prefix| {
@@ -39,6 +41,7 @@ fn is_termux() -> bool {
         })
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn linux_autostart_path() -> Option<PathBuf> {
     if let Some(config_home) = std::env::var_os("XDG_CONFIG_HOME") {
         return Some(
@@ -53,6 +56,7 @@ fn linux_autostart_path() -> Option<PathBuf> {
     })
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn termux_boot_path() -> Option<PathBuf> {
     home_dir().map(|home| home.join(".termux/boot").join(format!("{APP_NAME}.sh")))
 }
@@ -65,6 +69,7 @@ fn macos_launch_agent_path() -> Option<PathBuf> {
     })
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
 fn posix_command(exe: &Path, config: &Path) -> String {
     format!(
         "{} --config {}",
@@ -73,7 +78,7 @@ fn posix_command(exe: &Path, config: &Path) -> String {
     )
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn install_linux(exe: &Path, config: &Path) -> AppResult<PathBuf> {
     let path = linux_autostart_path().ok_or_else(|| io::Error::other("HOME not set"))?;
     if let Some(parent) = path.parent() {
@@ -92,7 +97,7 @@ fn install_linux(exe: &Path, config: &Path) -> AppResult<PathBuf> {
     Ok(path)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn install_termux(exe: &Path, config: &Path) -> AppResult<PathBuf> {
     let path = termux_boot_path().ok_or_else(|| io::Error::other("HOME not set"))?;
     if let Some(parent) = path.parent() {
@@ -186,7 +191,7 @@ pub(super) fn install(config: &Path) -> AppResult<String> {
     Err(io::Error::other("unsupported platform for autostart").into())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn remove_linux() -> AppResult<bool> {
     let Some(path) = linux_autostart_path() else {
         return Ok(false);
@@ -198,7 +203,7 @@ fn remove_linux() -> AppResult<bool> {
     Ok(false)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn remove_termux() -> AppResult<bool> {
     let Some(path) = termux_boot_path() else {
         return Ok(false);
@@ -308,7 +313,7 @@ pub(super) fn status() -> AppResult<String> {
     Ok("unsupported platform".to_owned())
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(all(test, unix, not(target_os = "macos")))]
 pub(super) fn autostart_paths() -> (Option<PathBuf>, Option<PathBuf>) {
     (linux_autostart_path(), termux_boot_path())
 }
@@ -317,7 +322,7 @@ pub(super) fn autostart_paths() -> (Option<PathBuf>, Option<PathBuf>) {
 mod tests {
     use super::*;
 
-    #[cfg(not(windows))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn autostart_paths_live_under_home_or_xdg_config() {
         let (linux, termux) = autostart_paths();
@@ -327,6 +332,7 @@ mod tests {
         assert!(termux.ends_with(".termux/boot/gemlatch-gateway.sh"));
     }
 
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn posix_command_quotes_single_quotes() {
         let rendered = posix_command(Path::new("/tmp/a'b/gemlatch"), Path::new("/tmp/cfg.toml"));

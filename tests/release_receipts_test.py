@@ -13,6 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/verify_release_receipts.
 SPEC = importlib.util.spec_from_file_location("release_archive", SCRIPT.with_name("release_archive.py"))
 ARCHIVE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ARCHIVE)
+PLATFORMS = ARCHIVE.PLATFORMS
 
 
 class ReleaseReceiptTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class ReleaseReceiptTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(prefix="gemlatch-receipts-")
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        for platform in ("windows-x86_64", "linux-x86_64", "macos-aarch64"):
+        for platform in PLATFORMS:
             extension = "zip" if platform.startswith("windows") else "tar.gz"
             name = f"gemlatch-v0.6.6-{platform}.{extension}"
             content = platform.encode()
@@ -35,9 +36,9 @@ class ReleaseReceiptTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.root), sha, "v0.6.6"],
                               capture_output=True).returncode
 
-    def test_exact_three_archives_generate_checksums(self):
+    def test_exact_archives_generate_checksums(self):
         self.assertEqual(self.verify(), 0)
-        self.assertEqual(len((self.root / "SHA256SUMS.txt").read_text().splitlines()), 3)
+        self.assertEqual(len((self.root / "SHA256SUMS.txt").read_text().splitlines()), len(PLATFORMS))
 
     def test_different_commit_cannot_reuse_success(self):
         self.assertNotEqual(self.verify("b" * 40), 0)

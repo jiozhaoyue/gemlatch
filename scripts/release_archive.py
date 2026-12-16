@@ -12,7 +12,15 @@ import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = ("windows-x86_64", "linux-x86_64", "macos-aarch64")
+PLATFORMS = (
+    "windows-x86_64",
+    "windows-aarch64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64",
+    "macos-x86_64",
+    "android-aarch64",
+)
 
 
 def source_state():
@@ -46,6 +54,7 @@ def main():
     output = args.output.resolve()
     name = f"gemlatch-{args.tag}-{args.platform}"
     windows = args.platform.startswith("windows")
+    android = args.platform.startswith("android")
     with tempfile.TemporaryDirectory(prefix="gemlatch-package-") as directory:
         base = Path(directory)
         package = base / name
@@ -60,6 +69,9 @@ def main():
         (package / "docs").mkdir()
         for document in (ROOT / "docs").glob("*.md"):
             shutil.copy2(document, package / "docs" / document.name)
+        (package / "deploy").mkdir()
+        for template in (ROOT / "deploy").glob("*"):
+            shutil.copy2(template, package / "deploy" / template.name)
         if windows:
             (package / "scripts").mkdir()
             for file in ("start.bat", "start-delegate.bat"):
@@ -80,11 +92,30 @@ def main():
         extracted = unpacked / name
         # Run outside the source checkout; explicitly use only shipped config.
         log = output / f"{name}.smoke.log"
-        subprocess.run([
-            os.sys.executable, str(ROOT / "tests/http_smoke.py"), "--isolated",
-            "--exe", str(extracted / executable), "--allowlist", str(extracted / "allowlist.toml"),
-            "--log", str(log),
-        ], cwd=unpacked, check=True)
+        if android:
+            # Android/Termux binaries cannot run on the Linux runner: validate ELF
+            # header (aarch64, ET_DYN) and emit a deterministic smoke record.
+            binary_bytes = (extracted / executable).read_bytes()
+            if binary_bytes[:4] != b"\x7fELF":
+                raise SystemExit("Android binary is not an ELF file")
+            if binary_bytes[4] != 2 or binary_bytes[5] != 1:
+                raise SystemExit("Android binary is not 64-bit little-endian ELF")
+            machine = int.from_bytes(binary_bytes[18:20], "little")
+            if machine != 183:
+                raise SystemExit(f"Android binary is not aarch64 (e_machine={machine})")
+            elf_type = int.from_bytes(binary_bytes[16:18], "little")
+            if elf_type not in (2, 3):
+                raise SystemExit(f"Android binary is not an executable (e_type={elf_type})")
+            log.write_text(
+                f"ELF aarch64 e_type={elf_type} size={len(binary_bytes)} (validated on Linux runner; run on Termux/Android natively)\n",
+                encoding="utf-8",
+            )
+        else:
+            subprocess.run([
+                os.sys.executable, str(ROOT / "tests/http_smoke.py"), "--isolated",
+                "--exe", str(extracted / executable), "--allowlist", str(extracted / "allowlist.toml"),
+                "--log", str(log),
+            ], cwd=unpacked, check=True)
         with archive.open("rb") as handle:
             digest = hashlib.file_digest(handle, "sha256").hexdigest()
         final_sha, final_dirty = source_state()
