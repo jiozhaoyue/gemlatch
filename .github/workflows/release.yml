@@ -64,7 +64,7 @@ jobs:
             platform: macos-x86_64
             binary: target/x86_64-apple-darwin/release/gemlatch
             target: x86_64-apple-darwin
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-latest
             platform: android-aarch64
             binary: target/aarch64-linux-android/release/gemlatch
             target: aarch64-linux-android

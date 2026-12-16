@@ -1,5 +1,15 @@
 # Changelog / 更新说明
 
+## 0.7.1 (2026-12-16, fork)
+
+- **外部 TOML 配置（`--config gemlatch.toml` / `GEMLATCH_CONFIG` / 可执行文件旁 / cwd）**：全部部署参数外置（host/port/root/allowlist/key_file/能力开关/read_roots/allowed_hosts/allowed_origins/`[workspaces]`/`[auth_code]`），CLI 参数覆盖配置；公开仓仅含脱敏示例 `deploy/gemlatch.example.toml`。
+- **URL 多工作区沙盒路由**：`/mcp/<key>` 默认 root；`/mcp/<key>/<subpath>/` 支持 `base_root` 子路径、`[workspaces.allowed]` 别名映射任意目录（可跨父目录）、`deny` 黑名单、`. . / \\` 与符号链接逃逸拒绝；同进程独立 `StreamableHttpService` 与 `WorkspaceLock`，支持 `idle_ttl_sec` 空闲回收与 `max_workspaces` 上限。
+- **可选滚动验证码**：`[auth_code] enabled=true` 后所有 `/mcp` 请求须带 `?code=` 或配置 header，缺失/过期返回 401；`gemlatch --config ... code` 输出当前 6 位码与剩余秒数。
+- **内置跨平台登录自启（不依赖 systemd）**：`gemlatch autostart install|status|remove`，支持 Linux XDG、Termux `~/.termux/boot`、macOS LaunchAgent、Windows `HKCU\...\Run`。
+- **隧道子进程托管**：`[tunnel] enabled=true` 时网关进程拉起并守护 `cloudflared tunnel --config ... run <name>`（异常退出退避重启）。
+- **性能**：空闲工作区定时回收并在 glibc Linux 调用 `malloc_trim(0)`。
+- **构建与发布**：七平台归档（Windows x86_64/aarch64、Linux x86_64/aarch64、macOS aarch64/x86_64、Android/Termux aarch64）；`quality` 新增 Android 交叉检查；`release_archive.py`/`verify_release_receipts.py` 与回执测试同步扩展；`workflow_dispatch` 触发器与三 OS 测试矩阵。
+
 ## 0.7.0 (2026-12-16)
 
 - **Swarm Mode — 蜂群并发模式（最高 8 路并发）**：
