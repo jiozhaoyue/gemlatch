@@ -1,9 +1,9 @@
 # Dependency and release policy
 
 The quality workflow runs the same checks for pull requests and release tags:
-seven-platform Rust tests and isolated HTTP smoke, formatting and Clippy,
-JavaScript fixtures, Rust 1.96 all-target compilation, an Android aarch64 cross-check,
-and dependency policy.
+three-OS Rust tests (Linux, macOS, Windows) and isolated HTTP smoke, formatting
+and Clippy, JavaScript fixtures, Rust 1.96 all-target compilation, an Android
+aarch64 cross-check, and dependency policy.
 The `required-quality` job succeeds only when every prerequisite succeeds.
 
 Release archives are assembled and extracted on their native platforms. The
