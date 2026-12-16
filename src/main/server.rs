@@ -340,6 +340,7 @@ pub(super) fn app_with_route_options(
         max_body_bytes,
         options.protected_paths,
     );
+    router_state.spawn_reaper(shutdown.clone());
     let mcp = Router::new()
         .route("/mcp/{secret_key}", any(route::handle_mcp))
         .route("/mcp/{secret_key}/{*subpath}", any(route::handle_mcp))

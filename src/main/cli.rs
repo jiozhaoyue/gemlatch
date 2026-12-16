@@ -123,6 +123,21 @@ pub(super) enum Commands {
     InstallRule(InstallRuleArgs),
     /// Print the current optional rolling local auth code and remaining seconds.
     Code,
+    /// Manage OS-native login autostart (XDG desktop / Termux boot / macOS LaunchAgent / Windows Run key).
+    Autostart {
+        #[command(subcommand)]
+        action: AutostartAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(super) enum AutostartAction {
+    /// Install login autostart for this executable and config (no systemd required).
+    Install,
+    /// Remove any installed login autostart entry.
+    Remove,
+    /// Show whether a login autostart entry exists.
+    Status,
 }
 
 #[derive(Args)]

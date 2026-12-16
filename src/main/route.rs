@@ -153,6 +153,44 @@ fn percent_decode(raw: &str) -> Option<String> {
 }
 
 impl McpRouterState {
+    /// Drop idle dynamically-created workspace services without waiting for the next request.
+    pub(super) async fn reap_idle_workspaces(&self) -> usize {
+        let ttl = Duration::from_secs(self.workspaces.idle_ttl_sec.max(1));
+        let now = Instant::now();
+        let mut entries = self.entries.lock().await;
+        let before = entries.len();
+        entries.retain(|_, entry| {
+            let last_used = *entry.last_used.lock().expect("workspace timestamp lock");
+            now.duration_since(last_used) < ttl
+        });
+        let removed = before.saturating_sub(entries.len());
+        if removed > 0 {
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            unsafe {
+                libc::malloc_trim(0);
+            }
+        }
+        removed
+    }
+
+    pub(super) fn spawn_reaper(&self, shutdown: CancellationToken) {
+        let state = self.clone();
+        let idle_ttl = state.workspaces.idle_ttl_sec.max(1);
+        let interval_secs = (idle_ttl / 4).clamp(15, 300);
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(Duration::from_secs(interval_secs));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = shutdown.cancelled() => return,
+                    _ = ticker.tick() => {
+                        let _ = state.reap_idle_workspaces().await;
+                    }
+                }
+            }
+        });
+    }
+
     pub(super) fn new(
         key: Arc<SecretKey>,
         primary_root: PathBuf,

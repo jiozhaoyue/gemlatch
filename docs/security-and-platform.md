@@ -39,12 +39,36 @@ remaining seconds. The code is derived from the gateway key and rotates every `t
 enabled, every `/mcp` request (initialize, tool calls, everything) must include the current code via
 `?code=...` or the configured header; a missing or expired code returns HTTP 401.
 
-## 4. No system service required
+## 4. No system service required; built-in login autostart
 
 Run the binary directly (foreground or any process supervisor you prefer). There are no systemd
 unit files in this fork's deployment assets.
 
-## 5. Build
+The binary manages its own login autostart without systemd:
+
+```bash
+gemlatch --config /path/to/gemlatch.toml autostart install
+gemlatch --config /path/to/gemlatch.toml autostart status
+gemlatch --config /path/to/gemlatch.toml autostart remove
+```
+
+- Linux desktop: writes `$XDG_CONFIG_HOME/autostart/gemlatch-gateway.desktop` (or
+  `~/.config/autostart/...`), executing `<exe> --config <config>`.
+- Termux: writes `~/.termux/boot/gemlatch-gateway.sh` (uses `termux-wake-lock` when available).
+- macOS: writes `~/Library/LaunchAgents/com.gemlatch.gemlatch-gateway.plist` (`RunAtLoad`).
+- Windows: sets `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GemLatchGateway`.
+
+Idle URL-routed workspaces are reaped by a background timer (`idle_ttl_sec`), and on glibc Linux
+`malloc_trim(0)` is invoked after reaping to return heap memory to the OS.
+
+## 5. UI assessment
+
+No WebUI is bundled. All operations are one-shot CLI commands (`autostart`, `code`, `workspace`,
+`doctor`, `task`) plus a JSON `/health` endpoint for status inspection, so a browser UI adds attack
+surface and memory without introducing capabilities the CLI lacks. A WebUI can be added later as an
+optional layer, but it is not required for day-to-day operation.
+
+## 6. Build
 
 ```bash
 cargo build --release

@@ -20,6 +20,8 @@ use tokio_util::sync::CancellationToken;
 mod auth;
 #[path = "main/auth_code.rs"]
 mod auth_code;
+#[path = "main/autostart.rs"]
+mod autostart;
 #[path = "main/cli.rs"]
 mod cli;
 #[path = "main/config.rs"]
@@ -236,8 +238,9 @@ async fn run(cli: Cli) -> AppResult<()> {
 
 #[tokio::main]
 async fn main() {
-    let cli = Cli::parse();
-    match cli.command {
+    let mut cli = Cli::parse();
+    let command = cli.command.take();
+    match command {
         Some(Commands::Wait {
             task_id,
             port,
@@ -475,6 +478,45 @@ async fn main() {
                 }
             }
             std::process::exit(0);
+        }
+        Some(Commands::Autostart { action }) => {
+            let exe_dir = match std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(PathBuf::from))
+            {
+                Some(dir) => dir,
+                None => std::path::PathBuf::from("."),
+            };
+            let result = match &action {
+                AutostartAction::Install => match load_gateway_config(&cli, &exe_dir) {
+                    Ok(config) => match config.config_source {
+                        Some(config_path) => autostart::install(&config_path),
+                        None => Err(std::io::Error::other(
+                            "autostart install requires --config or GEMLATCH_CONFIG",
+                        )
+                        .into()),
+                    },
+                    Err(error) => Err(error),
+                },
+                AutostartAction::Remove => autostart::remove().map(|removed| {
+                    if removed {
+                        "removed autostart entry".to_owned()
+                    } else {
+                        "no autostart entry found".to_owned()
+                    }
+                }),
+                AutostartAction::Status => autostart::status(),
+            };
+            match result {
+                Ok(message) => {
+                    println!("{message}");
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    eprintln!("gemlatch autostart: {error}");
+                    std::process::exit(1);
+                }
+            }
         }
         Some(Commands::Task { action }) => {
             let code = match action {
