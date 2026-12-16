@@ -5,21 +5,25 @@ from pathlib import Path
 import sys
 
 directory, expected_sha, expected_tag = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-platforms = {
+required = {
     "windows-x86_64",
     "windows-aarch64",
     "linux-x86_64",
     "linux-aarch64",
-    "macos-aarch64",
-    "macos-x86_64",
     "android-aarch64",
 }
+optional = {
+    "macos-aarch64",
+    "macos-x86_64",
+}
+platforms = required | optional
 checksums = []
 for receipt_path in directory.glob("*.verified.json"):
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     if receipt["platform"] not in platforms:
         raise SystemExit("Unexpected or duplicate archive platform")
     platforms.remove(receipt["platform"])
+    required.discard(receipt["platform"])
     if receipt["sha"] != expected_sha or receipt["tag"] != expected_tag or receipt["smoke"] != "passed":
         raise SystemExit(f"Receipt is not bound to this successful release: {receipt_path.name}")
     if receipt.get("source_dirty") is not False:
@@ -35,8 +39,8 @@ for receipt_path in directory.glob("*.verified.json"):
     if digest != receipt["sha256"]:
         raise SystemExit(f"Archive changed since native verification: {archive_name}")
     checksums.append(f"{digest}  {archive_name}\n")
-if platforms:
-    raise SystemExit(f"Missing verified platforms: {sorted(platforms)}")
+if required:
+    raise SystemExit(f"Missing verified platforms: {sorted(required)}")
 archives = {path.name for path in directory.iterdir() if path.name.endswith((".zip", ".tar.gz"))}
 if archives != {line.split("  ", 1)[1].strip() for line in checksums}:
     raise SystemExit("Unverified distribution archive present")

@@ -51,6 +51,20 @@ class ReleaseReceiptTests(unittest.TestCase):
         next(self.root.glob("*.verified.json")).unlink()
         self.assertNotEqual(self.verify(), 0)
 
+    def test_missing_optional_macos_still_publishes(self):
+        for platform in ("macos-aarch64", "macos-x86_64"):
+            (self.root / f"{platform}.verified.json").unlink()
+            (self.root / f"gemlatch-v0.6.6-{platform}.tar.gz").unlink()
+        self.assertEqual(self.verify(), 0)
+        self.assertEqual(len((self.root / "SHA256SUMS.txt").read_text().splitlines()), len(PLATFORMS) - 2)
+
+    def test_present_macos_still_validated(self):
+        mac = self.root / "macos-aarch64.verified.json"
+        receipt = json.loads(mac.read_text(encoding="utf-8"))
+        receipt["smoke"] = "failed"
+        mac.write_text(json.dumps(receipt), encoding="utf-8")
+        self.assertNotEqual(self.verify(), 0)
+
     def test_extra_archive_blocks_release(self):
         (self.root / "unverified.zip").write_bytes(b"extra")
         self.assertNotEqual(self.verify(), 0)

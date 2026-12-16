@@ -1,9 +1,10 @@
 # Dependency and release policy
 
 The quality workflow runs the same checks for pull requests and release tags:
-three-OS Rust tests (Linux, macOS, Windows) and isolated HTTP smoke, formatting
+two required OS Rust tests (Linux, Windows) plus isolated HTTP smoke, formatting
 and Clippy, JavaScript fixtures, Rust 1.96 all-target compilation, an Android
-aarch64 cross-check, and dependency policy.
+aarch64 cross-check, and dependency policy. macOS tests run in a separate
+non-blocking `macOS tests (optional)` workflow and do not gate publishing.
 The `required-quality` job succeeds only when every prerequisite succeeds.
 
 Release archives are assembled and extracted on their native platforms. The
@@ -11,12 +12,13 @@ extracted executable runs HTTP/MCP smoke with the extracted allowlist in a
 temporary workspace outside the source checkout. Each receipt records the Git
 SHA, tag, archive checksum, source cleanliness and smoke outcome. Source
 cleanliness includes tracked, staged and non-ignored untracked files before and
-after archive verification; a changed HEAD aborts verification. Publishing
-requires an explicit `source_dirty: false` and verifies all seven
-receipts and archive bytes without repackaging, then produces SHA256SUMS and
-provenance attestations. These changes do not themselves publish a release.
-The Android/Termux archive (`android-aarch64`) is validated by ELF header checks
-on the Linux runner (it cannot execute there) and is smoke-run on Termux.
+after archive verification; a changed HEAD aborts verification. The main
+release publish step requires five verified receipts (Windows x86_64/aarch64,
+Linux x86_64/aarch64, Android/Termux aarch64) and verifies archive bytes without
+repackaging, then produces SHA256SUMS and provenance attestations. macOS
+archives (aarch64/x86_64) are optional: when present they are strictly verified,
+and `macOS release add-on` can build and attach them to an existing release
+later without blocking other platforms.
 
 ## Repository activation
 
