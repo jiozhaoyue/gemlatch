@@ -1,0 +1,35 @@
+max_timeout_ms = 18000
+# Read-only tool response budget (bytes); shell_exec has a separate 64 KiB per-stream cap.
+max_response_bytes = 98304
+# Local deployment allowlist: enable shell_exec (gating is enforced by the gateway/config).
+allow_shell_exec = true
+# Off by default so safe mode exposes 8 tools + shell_exec (9 tools total).
+enable_delegate = false
+# Strictly scoped per URL subpath workspace (no unrestricted fs escape).
+allow_unrestricted_fs = false
+allow_read_image = false
+
+allowed_write_globs = []
+forbidden_paths = []
+
+[redaction]
+enabled = true
+block_sensitive_files = true
+
+[presets.cargo_check]
+read_only = true
+program = "cargo"
+fixed_args = ["check", "--message-format=short"]
+allow_extra_args = false
+
+[presets.cargo_test]
+program = "cargo"
+fixed_args = ["test"]
+allow_extra_args = true
+allowed_arg_pattern = "^[a-zA-Z0-9_:\\-]+$"
+
+[presets.git_readonly]
+read_only = true
+program = "git"
+default_args = ["status", "--short"]
+allowed_subcommands = ["status", "diff", "log", "branch"]
