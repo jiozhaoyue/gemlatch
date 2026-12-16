@@ -35,6 +35,8 @@ mod server;
 #[cfg(test)]
 #[path = "main/tests.rs"]
 mod tests;
+#[path = "main/tunnel.rs"]
+mod tunnel;
 
 use auth::*;
 use auth_code::*;
@@ -223,6 +225,7 @@ async fn run(cli: Cli) -> AppResult<()> {
             "sandbox"
         },
     );
+    tunnel::spawn_supervisor(config.tunnel.clone(), shutdown.clone());
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

@@ -61,6 +61,10 @@ gemlatch --config /path/to/gemlatch.toml autostart remove
 Idle URL-routed workspaces are reaped by a background timer (`idle_ttl_sec`), and on glibc Linux
 `malloc_trim(0)` is invoked after reaping to return heap memory to the OS.
 
+Optional tunnel supervision: set `[tunnel] enabled = true` with `binary`, `config` and `name` to
+have the gateway spawn and restart `cloudflared tunnel` (or another tunnel binary) as its child. The
+same binary therefore carries the gateway, its autostart entry, and the tunnel lifecycle.
+
 ## 5. UI assessment
 
 No WebUI is bundled. All operations are one-shot CLI commands (`autostart`, `code`, `workspace`,

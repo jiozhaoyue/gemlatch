@@ -53,3 +53,12 @@ ttl_sec = 60
 grace_steps = 0
 query_param = "code"
 header_name = "X-Gemlatch-Code"
+
+[tunnel]
+# Optional: supervise a tunnel process (e.g. cloudflared) from the gateway binary itself.
+# The child is restarted with bounded backoff if it exits while the gateway is running.
+enabled = false
+binary = "cloudflared"
+# Absolute path or path relative to this config file.
+config = ""
+name = "gemlatch-named"

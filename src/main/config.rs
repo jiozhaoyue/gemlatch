@@ -34,6 +34,14 @@ pub(super) struct WorkspacesConfig {
     pub max_workspaces: usize,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(super) struct TunnelConfig {
+    pub enabled: bool,
+    pub binary: String,
+    pub config: Option<PathBuf>,
+    pub name: String,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct GatewayConfig {
     pub config_source: Option<PathBuf>,
@@ -55,6 +63,15 @@ pub(super) struct GatewayConfig {
     pub allowed_origins: Vec<String>,
     pub workspaces: WorkspacesConfig,
     pub auth_code: AuthCodeSettings,
+    pub tunnel: TunnelConfig,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FileTunnel {
+    enabled: Option<bool>,
+    binary: Option<String>,
+    config: Option<String>,
+    name: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -79,6 +96,8 @@ struct FileConfig {
     workspaces: FileWorkspaces,
     #[serde(default)]
     auth_code: FileAuthCode,
+    #[serde(default)]
+    tunnel: FileTunnel,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -325,5 +344,25 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
         allowed_origins: file_cfg.allowed_origins.unwrap_or_default(),
         workspaces,
         auth_code,
+        tunnel: TunnelConfig {
+            enabled: file_cfg.tunnel.enabled.unwrap_or(false),
+            binary: file_cfg
+                .tunnel
+                .binary
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "cloudflared".to_owned()),
+            config: file_cfg
+                .tunnel
+                .config
+                .as_deref()
+                .map(str::trim)
+                .filter(|raw| !raw.is_empty())
+                .map(|raw| resolve_config_path(raw, &config_dir)),
+            name: file_cfg
+                .tunnel
+                .name
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "gemlatch-named".to_owned()),
+        },
     })
 }
