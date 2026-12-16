@@ -214,11 +214,12 @@ impl McpRouterState {
             last_used: std::sync::Mutex::new(Instant::now()),
             _lock: None,
         });
+        let primary_root = std::fs::canonicalize(&init.primary_root).unwrap_or(init.primary_root);
         Self {
             key: init.key,
             auth_code: init.auth_code,
             workspaces: init.workspaces,
-            primary_root: init.primary_root,
+            primary_root,
             primary_entry,
             builder: init.builder,
             entries: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
