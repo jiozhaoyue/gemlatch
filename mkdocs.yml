@@ -1,0 +1,58 @@
+site_name: GemLatch（jiozhaoyue fork）
+site_description: 把 Gemini 网页端变成你的本地 Coding Agent —— 个人 fork 的操作手册、Fork 优势与完整参考
+site_url: https://jiozhaoyue.github.io/gemlatch/
+repo_url: https://github.com/jiozhaoyue/gemlatch
+repo_name: jiozhaoyue/gemlatch
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.action.edit
+    - search.highlight
+    - toc.follow
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: 切换到深色模式
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: 切换到浅色模式
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - 首页: index.md
+  - Fork 优势: fork-advantages.md
+  - 操作手册: operations-manual.md
+  - 安装与快速开始: setup.md
+  - 工具与配置参考: reference.md
+  - 安全与跨平台: security-and-platform.md
+  - 委派指南: delegate-guide.md

@@ -181,9 +181,9 @@ pub(super) enum DoctorCliFormat {
 
 #[derive(Args)]
 pub(super) struct DoctorArgs {
-    /// Local gemlatch gateway port.
-    #[arg(long, default_value_t = 3006)]
-    pub(super) port: u16,
+    /// Local gemlatch gateway port (defaults to the configured gateway port, else 3006).
+    #[arg(long)]
+    pub(super) port: Option<u16>,
     /// Local Chrome DevTools Protocol (CDP) port.
     #[arg(long, default_value_t = 9222)]
     pub(super) cdp_port: u16,

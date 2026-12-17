@@ -69,6 +69,31 @@ fn macos_launch_agent_path() -> Option<PathBuf> {
     })
 }
 
+/// Return the disabling directive if an XDG desktop entry will not autostart.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn desktop_entry_disabled(content: &str) -> Option<&'static str> {
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("Hidden") && value.eq_ignore_ascii_case("true") {
+            return Some("Hidden=true");
+        }
+        if key.eq_ignore_ascii_case("X-GNOME-Autostart-enabled")
+            && value.eq_ignore_ascii_case("false")
+        {
+            return Some("X-GNOME-Autostart-enabled=false");
+        }
+    }
+    None
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 fn posix_command(exe: &Path, config: &Path) -> String {
     format!(
@@ -294,11 +319,20 @@ pub(super) fn status() -> AppResult<String> {
         let termux = termux_boot_path();
         let mut lines = Vec::new();
         if let Some(path) = linux {
-            lines.push(if path.exists() {
-                format!("installed: XDG autostart {}", path.display())
-            } else {
-                format!("missing: XDG autostart {}", path.display())
-            });
+            let entry = match fs::read_to_string(&path) {
+                Ok(content) => match desktop_entry_disabled(&content) {
+                    Some(reason) => format!(
+                        "disabled: XDG autostart {} (disabled by {reason})",
+                        path.display()
+                    ),
+                    None => format!("installed: XDG autostart {}", path.display()),
+                },
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    format!("missing: XDG autostart {}", path.display())
+                }
+                Err(error) => format!("unreadable: XDG autostart {} ({error})", path.display()),
+            };
+            lines.push(entry);
         }
         if let Some(path) = termux {
             lines.push(if path.exists() {
@@ -338,6 +372,20 @@ mod tests {
         let rendered = posix_command(Path::new("/tmp/a'b/gemlatch"), Path::new("/tmp/cfg.toml"));
         assert!(rendered.contains("'\\''"));
         assert!(rendered.ends_with("--config '/tmp/cfg.toml'"));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn desktop_entry_hidden_and_disabled_flags_are_detected() {
+        let enabled = "[Desktop Entry]\nType=Application\nName=GemLatch\nExec=/usr/bin/gemlatch\nX-GNOME-Autostart-enabled=true\n";
+        assert_eq!(desktop_entry_disabled(enabled), None);
+        let hidden = format!("{enabled}Hidden=true\n");
+        assert_eq!(desktop_entry_disabled(&hidden), Some("Hidden=true"));
+        let disabled = "[Desktop Entry]\nHidden=false\nX-GNOME-Autostart-enabled=false\n";
+        assert_eq!(
+            desktop_entry_disabled(disabled),
+            Some("X-GNOME-Autostart-enabled=false")
+        );
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]

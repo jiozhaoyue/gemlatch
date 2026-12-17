@@ -1,5 +1,11 @@
 # Changelog / 更新说明
 
+## 0.7.2 (2026-12-18, fork)
+
+- **修复 `doctor` 忽略配置端口**：`gemlatch --config ... doctor` 不再固定探测 3006；显式 `--port` 优先，否则读取配置中的 gateway 端口。
+- **修复 `autostart status` 检测盲区**：Linux XDG 条目若被写入 `Hidden=true` 或 `X-GNOME-Autostart-enabled=false`，状态明确报告 `disabled` 及原因（此前只查文件是否存在）。
+- **文档站与操作手册**：新增 MkDocs Material 文档站与 GitHub Pages 工作流，补 `docs/operations-manual.md`、`docs/fork-advantages.md`，重写中英文 README。
+
 ## 0.7.1 (2026-12-16, fork)
 
 - **外部 TOML 配置（`--config gemlatch.toml` / `GEMLATCH_CONFIG` / 可执行文件旁 / cwd）**：全部部署参数外置（host/port/root/allowlist/key_file/能力开关/read_roots/allowed_hosts/allowed_origins/`[workspaces]`/`[auth_code]`），CLI 参数覆盖配置；公开仓仅含脱敏示例 `deploy/gemlatch.example.toml`。

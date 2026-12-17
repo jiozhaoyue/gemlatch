@@ -50,6 +50,26 @@ const KEY_LENGTH: usize = 43;
 #[cfg(test)]
 const MAX_MCP_BODY_BYTES: usize = 16 * 1024 * 1024;
 
+fn command_exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Resolve the gateway port for maintenance subcommands: an explicit `--port` wins,
+/// otherwise use the configured gateway port (falling back to the built-in default).
+fn resolve_command_port(
+    cli: &Cli,
+    explicit: Option<u16>,
+    exe_dir: &std::path::Path,
+) -> AppResult<u16> {
+    if let Some(port) = explicit {
+        return Ok(port);
+    }
+    Ok(load_gateway_config(cli, exe_dir)?.port)
+}
+
 async fn run(cli: Cli) -> AppResult<()> {
     let exe_dir = std::env::current_exe()?
         .parent()
@@ -429,8 +449,16 @@ async fn main() {
                 DoctorCliFormat::Text => DoctorFormat::Text,
                 DoctorCliFormat::Json => DoctorFormat::Json,
             };
+            let exe_dir = command_exe_dir();
+            let port = match resolve_command_port(&cli, args.port, &exe_dir) {
+                Ok(port) => port,
+                Err(error) => {
+                    eprintln!("gemlatch doctor: {error}");
+                    std::process::exit(1);
+                }
+            };
             let code = Box::pin(run_doctor(DoctorOptions {
-                port: args.port,
+                port,
                 cdp_port: args.cdp_port,
                 selectors_path: args.selectors,
                 format,

@@ -613,3 +613,23 @@ fn example_config_loads_without_hardcoded_deployment_values() {
     assert!(config.allowlist.ends_with("allowlist.toml"));
     assert!(config.key_file.ends_with("secret.key"));
 }
+
+#[test]
+fn command_port_prefers_explicit_then_config() {
+    let dir = tempdir().unwrap();
+    let config_path = dir.path().join("gemlatch.toml");
+    fs::write(&config_path, "port = 3999\n").unwrap();
+    let cli = Cli::try_parse_from([
+        "gemlatch",
+        "--config",
+        config_path.to_str().unwrap(),
+        "doctor",
+        "--skip-cdp",
+    ])
+    .unwrap();
+    assert_eq!(resolve_command_port(&cli, None, dir.path()).unwrap(), 3999);
+    assert_eq!(
+        resolve_command_port(&cli, Some(4111), dir.path()).unwrap(),
+        4111
+    );
+}
