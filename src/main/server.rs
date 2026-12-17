@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use super::MAX_MCP_BODY_BYTES;
 use super::auth::{SecretKey, local_only};
 use super::auth_code::AuthCodeVerifier;
-use super::config::WorkspacesConfig;
+use super::config::{UpstreamConfig, WorkspacesConfig};
 use super::route::{self, McpRouterState, WorkspaceBuilder, make_http_config};
 
 #[derive(serde::Deserialize)]
@@ -265,6 +266,7 @@ pub(super) struct LocalAppState {
 #[derive(Default)]
 pub(super) struct RouteOptions {
     pub(super) workspaces: WorkspacesConfig,
+    pub(super) upstreams: Arc<HashMap<String, UpstreamConfig>>,
     pub(super) auth_code: Option<Arc<AuthCodeVerifier>>,
     pub(super) allowed_hosts: Vec<String>,
     pub(super) allowed_origins: Vec<String>,
@@ -337,6 +339,7 @@ pub(super) fn app_with_route_options(
         builder: options.builder,
         auth_code: options.auth_code,
         workspaces: options.workspaces,
+        upstreams: options.upstreams,
         max_body_bytes,
         protected_paths: options.protected_paths,
     });

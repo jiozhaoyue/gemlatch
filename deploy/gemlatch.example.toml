@@ -62,3 +62,11 @@ binary = "cloudflared"
 # Absolute path or path relative to this config file.
 config = ""
 name = "gemlatch-named"
+
+[upstreams.nexus]
+# Forward /mcp/<key>/nexus (and optional subpath) to a loopback Streamable HTTP MCP upstream.
+# Only http://127.0.0.1|localhost|[::1] is accepted. token_file is optional, read at startup,
+# and injected as Authorization: Bearer <token> (never forwarded from the caller).
+# The upstream name must not collide with a [workspaces.allowed] alias.
+url = "http://127.0.0.1:8787/mcp"
+token_file = ""

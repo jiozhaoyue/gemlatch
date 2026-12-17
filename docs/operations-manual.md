@@ -164,6 +164,21 @@ forbidden_paths = [".git/**", ".mcp-trash/**", ".env*", "**/*.key", "**/*.pem"]
 
 - 写围栏只约束 `safe_patch`；`scoped_exec` / `shell_exec` 以网关运行用户的 OS 权限执行，需配合 `allowlist` 预设与 `[redaction]` 使用。
 
+### 4.1 上游 MCP 转发（`[upstreams]`）
+
+把某个本机回环 MCP 上游（例如 Nexus 的 `http://127.0.0.1:8787/mcp`）挂到 Gemlatch 的路径密钥之下：
+
+```toml
+[upstreams.nexus]
+url = "http://127.0.0.1:8787/mcp"   # 仅允许 127.0.0.1 / localhost / [::1]
+token_file = "/home/you/.config/gemlatch/nexus.token"  # 可选，启动时读取
+```
+
+- Gemini 访问 `https://<你的域名>/mcp/<gemlatch-key>/nexus`（可再带子路径）即转发到上游 `/mcp`；响应（含 SSE）流式透传，MCP 会话与协议头保持不变。
+- 上游 `token_file` 内容会作为 `Authorization: Bearer <token>` 注入；调用方的 `Authorization`、`Cookie`、`Origin`、`Referer`、`X-Forwarded-*`、`CF-*` 不转发。上游 token 只在本机。
+- 启动校验：`url` 必须是回环 `http://`；名称只允许字母/数字/`-`/`_`，且不得与 `[workspaces.allowed]` 别名重名；`token_file` 缺失或为空则拒绝启动。
+- 路径优先于文件系统工作区解析：命中 `[upstreams]` 名称的请求不再按目录解析；未命中仍走原有工作区白名单。
+
 ---
 
 ## 5. 常驻自启与隧道

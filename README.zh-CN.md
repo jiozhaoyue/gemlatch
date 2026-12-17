@@ -14,6 +14,7 @@
 
 - **部署参数全部外置**——`gemlatch.toml`（`--config`、`GEMLATCH_CONFIG`、可执行文件旁或 cwd）统一管理，CLI 参数可覆盖；真实域名、路径和密钥只留本机。
 - **一个网关托管多个仓库沙盒**——`/mcp/<key>/<别名>/` 通过显式 `[workspaces.allowed]` 白名单把每条 Gemini 连接器钉死在单个仓库目录；支持 `deny` 黑名单、拒绝 `..` 与符号链接逃逸、空闲回收与工作区上限。
+- **本机上游 MCP 反代（0.7.3）**——`[upstreams.<名称>]` 把 `/mcp/<key>/<名称>` 转发到本机回环 Streamable HTTP MCP 上游（SSE 流式回传），可选 `token_file` 在本机读取后注入 `Authorization: Bearer`；一个 Gemlatch URL 即可暴露上游全部工具（例如 Nexus），无需修改或 fork 上游。
 - **真正能常驻**——内置 `autostart install|status|remove`（Linux XDG、Termux boot、macOS LaunchAgent、Windows Run）；`[tunnel]` 可选托管 `cloudflared` 子进程；Linux 还可交给 `systemd --user`（`Restart=always`）实现开机未登录启动与崩溃自愈。
 - **安全默认值**——可选滚动验证码、敏感文件拒读与响应脱敏、`safe_patch` 写围栏、只读外部根、原子快照与 `rollback_last`。
 - **七平台 + Termux 构建**——Windows x86_64/aarch64、Linux x86_64/aarch64（musl 静态）、macOS x86_64/aarch64、Android/Termux aarch64。

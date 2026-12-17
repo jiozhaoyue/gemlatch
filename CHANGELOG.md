@@ -1,5 +1,12 @@
 # Changelog / 更新说明
 
+## 0.7.3 (2026-12-18, fork)
+
+- **新增上游 MCP 反代（`[upstreams.<name>]`）**：`/mcp/<key>/<name>`（及子路径）转发到本机回环 Streamable HTTP MCP 上游，响应 SSE 原样流式透传；仅接受 `http://127.0.0.1|localhost|[::1]`；可选 `token_file` 启动时读取并注入 `Authorization: Bearer`，不转发调用方 Authorization/Origin/Cookie 等头；与 `[workspaces.allowed]` 别名重名、或非回环 URL 时拒绝启动。
+- 让 Gemini 自定义应用只填一条 Gemlatch URL 即可使用上游全部工具（如 Nexus MCP 网关与脚本执行）；上游 token 仅存本机文件，无需修改或 fork 上游、无需额外反代进程。
+- 新增依赖 `hyper`（client/http1）、`hyper-util`（tokio）、`http-body-util`（已在 Cargo.lock 中锁定版本）。
+- 示例配置 `deploy/gemlatch.example.toml` 增加 `[upstreams.nexus]` 示例；新增配置解析/冲突/回环校验单测。
+
 ## 0.7.2 (2026-12-18, fork)
 
 - **修复 `doctor` 忽略配置端口**：`gemlatch --config ... doctor` 不再固定探测 3006；显式 `--port` 优先，否则读取配置中的 gateway 端口。

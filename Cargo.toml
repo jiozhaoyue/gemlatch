@@ -1,6 +1,6 @@
 [package]
 name = "gemlatch"
-version = "0.7.2"
+version = "0.7.3"
 edition = "2024"
 rust-version = "1.96"
 description = "Turn Gemini Web into your local Coding Agent and a native Antigravity Subagent — single-binary Rust Streamable HTTP MCP gateway with closed-loop delegation, workspace hot-switch, atomic patches, and rollback."
@@ -50,6 +50,9 @@ tokio = { version = "1.54.1", features = ["full"] }
 futures-util = "0.3"
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
 toml = "1.2.3"
 
 [target.'cfg(unix)'.dependencies]

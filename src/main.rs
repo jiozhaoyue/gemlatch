@@ -211,6 +211,7 @@ async fn run(cli: Cli) -> AppResult<()> {
     });
     let route_options = RouteOptions {
         workspaces: config.workspaces.clone(),
+        upstreams: Arc::new(config.upstreams.clone()),
         auth_code: Some(auth_code.clone()),
         allowed_hosts: config.allowed_hosts.clone(),
         allowed_origins: config.allowed_origins.clone(),

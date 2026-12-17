@@ -572,6 +572,7 @@ async fn url_routing_enforces_allowed_deny_and_base_root_boundaries() {
         builder: Some(Arc::new(builder)),
         auth_code: None,
         workspaces,
+        upstreams: Arc::new(std::collections::HashMap::new()),
         max_body_bytes: 1024,
         protected_paths: vec![allowlist, key_file],
     });
@@ -632,4 +633,57 @@ fn command_port_prefers_explicit_then_config() {
         resolve_command_port(&cli, Some(4111), dir.path()).unwrap(),
         4111
     );
+}
+
+#[test]
+fn upstream_config_loads_loopback_url_and_token_file() {
+    let dir = tempdir().unwrap();
+    let config_path = dir.path().join("gemlatch.toml");
+    fs::write(dir.path().join("nexus.token"), "lb_test_token\n").unwrap();
+    fs::write(
+        &config_path,
+        r#"
+[upstreams.nexus]
+url = "http://127.0.0.1:8787/mcp"
+token_file = "nexus.token"
+"#,
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
+    let config = load_gateway_config(&cli, dir.path()).unwrap();
+    let upstream = &config.upstreams["nexus"];
+    assert_eq!(upstream.host, "127.0.0.1");
+    assert_eq!(upstream.port, 8787);
+    assert_eq!(upstream.authority, "127.0.0.1:8787");
+    assert_eq!(upstream.base_path, "/mcp");
+    assert_eq!(upstream.bearer_token.as_deref(), Some("lb_test_token"));
+}
+
+#[test]
+fn upstream_config_rejects_non_loopback_url_and_alias_conflicts() {
+    let dir = tempdir().unwrap();
+    let config_path = dir.path().join("gemlatch.toml");
+    fs::write(
+        &config_path,
+        "[upstreams.remote]\nurl = \"http://example.com:8787/mcp\"\n",
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
+    assert!(load_gateway_config(&cli, dir.path()).is_err());
+
+    fs::write(
+        &config_path,
+        "[workspaces.allowed]\nnexus = \"/tmp\"\n[upstreams.nexus]\nurl = \"http://127.0.0.1:8787/mcp\"\n",
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
+    assert!(load_gateway_config(&cli, dir.path()).is_err());
+
+    fs::write(
+        &config_path,
+        "[upstreams.nexus]\nurl = \"http://localhost:8787/mcp\"\ntoken_file = \"missing.token\"\n",
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["gemlatch", "--config", config_path.to_str().unwrap()]).unwrap();
+    assert!(load_gateway_config(&cli, dir.path()).is_err());
 }

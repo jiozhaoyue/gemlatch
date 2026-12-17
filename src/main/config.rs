@@ -42,6 +42,18 @@ pub(super) struct TunnelConfig {
     pub name: String,
 }
 
+/// Loopback MCP upstream that a `/mcp/<key>/<name>` path forwards to.
+/// Only `http://127.0.0.1|localhost|[::1]` is accepted; optional bearer token
+/// is loaded from a file so the deployment config itself stays secret-free.
+#[derive(Debug, Clone)]
+pub(super) struct UpstreamConfig {
+    pub host: String,
+    pub port: u16,
+    pub authority: String,
+    pub base_path: String,
+    pub bearer_token: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct GatewayConfig {
     pub config_source: Option<PathBuf>,
@@ -62,6 +74,7 @@ pub(super) struct GatewayConfig {
     pub allowed_hosts: Vec<String>,
     pub allowed_origins: Vec<String>,
     pub workspaces: WorkspacesConfig,
+    pub upstreams: HashMap<String, UpstreamConfig>,
     pub auth_code: AuthCodeSettings,
     pub tunnel: TunnelConfig,
 }
@@ -98,6 +111,14 @@ struct FileConfig {
     auth_code: FileAuthCode,
     #[serde(default)]
     tunnel: FileTunnel,
+    #[serde(default)]
+    upstreams: HashMap<String, FileUpstream>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct FileUpstream {
+    url: Option<String>,
+    token_file: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -203,6 +224,59 @@ fn discover_config(cli_path: Option<&Path>, exe_dir: &Path) -> io::Result<Option
     Ok(None)
 }
 
+fn parse_upstream_url(raw: &str) -> io::Result<(String, u16, String, String)> {
+    let rest = raw
+        .trim()
+        .strip_prefix("http://")
+        .ok_or_else(|| io::Error::other("upstream url must start with http://"))?;
+    let (authority, base_path) = match rest.split_once('/') {
+        Some((authority, path)) => (authority.to_owned(), format!("/{}", path)),
+        None => (rest.to_owned(), "/".to_owned()),
+    };
+    if authority.is_empty() || authority.contains('@') || authority.chars().any(char::is_whitespace)
+    {
+        return Err(io::Error::other("invalid upstream url authority"));
+    }
+    let (host, port) = if let Some(stripped) = authority.strip_prefix('[') {
+        let end = stripped
+            .find(']')
+            .ok_or_else(|| io::Error::other("invalid upstream IPv6 authority"))?;
+        let host = stripped[..end].to_owned();
+        let remainder = &stripped[end + 1..];
+        let port = if let Some(raw_port) = remainder.strip_prefix(':') {
+            raw_port
+                .parse::<u16>()
+                .map_err(|_| io::Error::other("invalid upstream port"))?
+        } else if remainder.is_empty() {
+            80
+        } else {
+            return Err(io::Error::other("invalid upstream IPv6 authority"));
+        };
+        (host, port)
+    } else if let Some((host, raw_port)) = authority.rsplit_once(':') {
+        if host.contains(':') {
+            return Err(io::Error::other("invalid upstream authority"));
+        }
+        let port = raw_port
+            .parse::<u16>()
+            .map_err(|_| io::Error::other("invalid upstream port"))?;
+        (host.to_owned(), port)
+    } else {
+        (authority.clone(), 80)
+    };
+    if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        return Err(io::Error::other(
+            "upstream host must be loopback (127.0.0.1, localhost, or [::1])",
+        ));
+    }
+    let base_path = if base_path.is_empty() {
+        "/".to_owned()
+    } else {
+        base_path
+    };
+    Ok((host, port, authority, base_path))
+}
+
 pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<GatewayConfig> {
     let config_path = discover_config(cli.config.as_deref(), exe_dir)?;
     let (file_cfg, config_dir) = if let Some(path) = &config_path {
@@ -290,6 +364,67 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
         max_workspaces,
     };
 
+    let mut upstreams = HashMap::new();
+    let mut upstream_entries: Vec<(String, FileUpstream)> =
+        file_cfg.upstreams.into_iter().collect();
+    upstream_entries.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, raw) in upstream_entries {
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        {
+            return Err(io::Error::other(format!("invalid upstream name: {name}")).into());
+        }
+        if workspaces.allowed.contains_key(&name) {
+            return Err(io::Error::other(format!(
+                "upstream name conflicts with workspace alias: {name}"
+            ))
+            .into());
+        }
+        let raw_url = raw
+            .url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| io::Error::other(format!("upstreams.{name}.url is required")))?;
+        let (host, port, authority, base_path) = parse_upstream_url(raw_url)?;
+        let bearer_token = match raw
+            .token_file
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw_token_file) => {
+                let token_path = resolve_config_path(raw_token_file, &config_dir);
+                let token = std::fs::read_to_string(&token_path).map_err(|error| {
+                    io::Error::other(format!(
+                        "failed to read upstreams.{name}.token_file {}: {error}",
+                        token_path.display()
+                    ))
+                })?;
+                let token = token.trim().to_owned();
+                if token.is_empty() {
+                    return Err(
+                        io::Error::other(format!("upstreams.{name}.token_file is empty")).into(),
+                    );
+                }
+                Some(token)
+            }
+            None => None,
+        };
+        upstreams.insert(
+            name,
+            UpstreamConfig {
+                host,
+                port,
+                authority,
+                base_path,
+                bearer_token,
+            },
+        );
+    }
+
     let auth_ttl_sec = file_cfg.auth_code.ttl_sec.unwrap_or(DEFAULT_AUTH_TTL_SEC);
     if auth_ttl_sec == 0 {
         return Err(io::Error::other("auth_code.ttl_sec must be >= 1").into());
@@ -334,6 +469,7 @@ pub(super) fn load_gateway_config(cli: &Cli, exe_dir: &Path) -> AppResult<Gatewa
         allowed_hosts: file_cfg.allowed_hosts.unwrap_or_default(),
         allowed_origins: file_cfg.allowed_origins.unwrap_or_default(),
         workspaces,
+        upstreams,
         auth_code,
         tunnel: TunnelConfig {
             enabled: file_cfg.tunnel.enabled.unwrap_or(false),

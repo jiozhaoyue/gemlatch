@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 配置方式 | CLI 参数 / 本地文件 | **外部 TOML**：`--config`、`GEMLATCH_CONFIG`、可执行文件旁、cwd；CLI 仍可覆盖 |
 | 多项目工作区 | 单进程单 `--root`，或切换工作区 | **URL 路径沙盒路由**：`/mcp/<key>/<别名>/`；支持 `[workspaces.allowed]` 跨父目录映射、`deny` 黑名单、`idle_ttl_sec` 回收、`max_workspaces` 上限 |
+| 上游 MCP 反代 | 无 | **0.7.3 起** `[upstreams.<name>]` 把 `/mcp/<key>/<name>` 转发至本机回环 MCP 上游（SSE 流式、可选 `token_file` 注入 Bearer、禁止转发调用方凭据） |
 | 部署值脱敏 | 部分值靠近可执行文件 | 公开仓仅保留脱敏模版 `deploy/gemlatch.example.toml`，真实域名/路径/密钥只在本机配置 |
 | 认证增强 | 路径密钥 | 额外支持**可选滚动 6 位验证码**（`?code=` 或自定义 header，过期即 401） |
 | 自启 | 各平台脚本 | 内置 `autostart install/status/remove`，覆盖 Linux XDG、Termux boot、macOS LaunchAgent、Windows Run |

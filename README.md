@@ -14,6 +14,7 @@ This is the personal fork [`jiozhaoyue/gemlatch`](https://github.com/jiozhaoyue/
 
 - **No hardcoded deployment values** — external `gemlatch.toml` (`--config`, `GEMLATCH_CONFIG`, executable dir, or cwd); CLI flags still override. Secrets and domains stay local.
 - **One gateway, many repository sandboxes** — `/mcp/<key>/<alias>/` maps each Gemini custom app to one directory via an explicit `[workspaces.allowed]` allowlist, with `deny` lists, traversal/symlink escape rejection, idle eviction, and a workspace cap.
+- **Loopback upstream MCP proxying (0.7.3)** — `[upstreams.<name>]` forwards `/mcp/<key>/<name>` to a loopback Streamable HTTP MCP upstream (SSE streamed), optionally injecting a local `token_file` as `Authorization: Bearer`; exposes upstream tools (e.g. Nexus) through one Gemlatch URL without modifying or forking the upstream.
 - **Always-on operation** — built-in `autostart install|status|remove` for Linux XDG, Termux boot, macOS LaunchAgent, and Windows Run; optional `[tunnel]` supervision keeps `cloudflared` alive as a child process; on Linux you can additionally run it as a `systemd --user` service with `Restart=always`.
 - **Stronger defaults** — optional rolling verification code, sensitive-file blocking and redaction, `safe_patch` write fences, extra read-only roots, atomic snapshots and `rollback_last`.
 - **Seven release targets + Termux** — Windows x86_64/aarch64, Linux x86_64/aarch64 (musl), macOS x86_64/aarch64, Android/Termux aarch64.
